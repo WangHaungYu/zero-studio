@@ -1,0 +1,55 @@
+[1mdiff --git a/Dockerfile b/Dockerfile[m
+[1mindex 3ec38a5..2f3419a 100644[m
+[1m--- a/Dockerfile[m
+[1m+++ b/Dockerfile[m
+[36m@@ -1,6 +1,9 @@[m
+ FROM python:3.12-slim[m
+ [m
+[31m-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*[m
+[32m+[m[32mRUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl unzip \[m
+[32m+[m[32m    && curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh \[m
+[32m+[m[32m    && apt-get purge -y --auto-remove curl unzip \[m
+[32m+[m[32m    && rm -rf /var/lib/apt/lists/*[m
+ [m
+ WORKDIR /app[m
+ [m
+[1mdiff --git a/main.py b/main.py[m
+[1mindex 9afcf91..bd0dcd3 100644[m
+[1m--- a/main.py[m
+[1m+++ b/main.py[m
+[36m@@ -225,7 +225,7 @@[m [mclass BatchRequest(BaseModel):[m
+     auto_subs: bool = False[m
+     embed_thumb: bool = True[m
+     embed_meta: bool = True[m
+[31m-    no_playlist: bool = True[m
+[32m+[m[32m    no_playlist: bool = False[m
+     concurrent_fragments: int = 1[m
+     use_cookies: bool = False[m
+     custom_artist: str = ""[m
+[36m@@ -395,7 +395,7 @@[m [mdef build_ydl_opts(username: str, task_id: str, opts: BatchRequest, logger: Ytdl[m
+         if opts.quality == "best":[m
+             ydl_opts["format"] = "bestvideo+bestaudio/best"[m
+         else:[m
+[31m-            ydl_opts["format"] = f"bestvideo[height<={opts.quality}]+bestaudio/best[height<={opts.quality}]"[m
+[32m+[m[32m            ydl_opts["format"] = f"bestvideo[height<={opts.quality}]+bestaudio/best[height<={opts.quality}]/bestvideo+bestaudio/best"[m
+         ydl_opts["merge_output_format"] = opts.container[m
+         if opts.embed_subs:[m
+             ydl_opts["writesubtitles"] = True[m
+[36m@@ -586,7 +586,7 @@[m [mdef extract_preview_sync(username: str, urls: list[str], no_playlist: bool, use_[m
+         "quiet": True,[m
+         "no_warnings": True,[m
+         "skip_download": True,[m
+[31m-        "extract_flat": False,[m
+[32m+[m[32m        "extract_flat": "in_playlist",[m
+         "noplaylist": no_playlist,[m
+         "ignoreerrors": True,[m
+     }[m
+[36m@@ -670,7 +670,7 @@[m [masync def import_csv([m
+     embed_meta: bool = Form(True),[m
+     embed_subs: bool = Form(False),[m
+     auto_subs: bool = Form(False),[m
+[31m-    no_playlist: bool = Form(True),[m
+[32m+[m[32m    no_playlist: bool = Form(False),[m
+     use_cookies: bool = Form(False),[m
+ ):[m
+     username = get_current_user(request)[m

@@ -225,7 +225,7 @@ class BatchRequest(BaseModel):
     auto_subs: bool = False
     embed_thumb: bool = True
     embed_meta: bool = True
-    no_playlist: bool = True
+    no_playlist: bool = False
     concurrent_fragments: int = 1
     use_cookies: bool = False
     custom_artist: str = ""
@@ -395,7 +395,7 @@ def build_ydl_opts(username: str, task_id: str, opts: BatchRequest, logger: Ytdl
         if opts.quality == "best":
             ydl_opts["format"] = "bestvideo+bestaudio/best"
         else:
-            ydl_opts["format"] = f"bestvideo[height<={opts.quality}]+bestaudio/best[height<={opts.quality}]"
+            ydl_opts["format"] = f"bestvideo[height<={opts.quality}]+bestaudio/best[height<={opts.quality}]/bestvideo+bestaudio/best"
         ydl_opts["merge_output_format"] = opts.container
         if opts.embed_subs:
             ydl_opts["writesubtitles"] = True
@@ -586,7 +586,7 @@ def extract_preview_sync(username: str, urls: list[str], no_playlist: bool, use_
         "quiet": True,
         "no_warnings": True,
         "skip_download": True,
-        "extract_flat": False,
+        "extract_flat": "in_playlist",
         "noplaylist": no_playlist,
         "ignoreerrors": True,
     }
@@ -670,7 +670,7 @@ async def import_csv(
     embed_meta: bool = Form(True),
     embed_subs: bool = Form(False),
     auto_subs: bool = Form(False),
-    no_playlist: bool = Form(True),
+    no_playlist: bool = Form(False),
     use_cookies: bool = Form(False),
 ):
     username = get_current_user(request)
