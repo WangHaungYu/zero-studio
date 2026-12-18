@@ -431,6 +431,7 @@
         <button class="btn-primary" onclick="submitAll()">加入批次駐列</button>
         <button class="btn-ok" id="btnPreview" onclick="previewUrls()">解析預覽 Metadata</button>
         <button class="btn-secondary" onclick="document.getElementById('urls').value=''; document.getElementById('csvFile').value=''; document.getElementById('previewPanel').style.display='none';">清除網址與 CSV</button>
+        <button class="btn-danger" onclick="clearArchive()">清除下載紀錄</button>
       </div>
     </section>
 
@@ -1270,6 +1271,17 @@
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
     checkAuthOnLoad();
+  
+    async function clearArchive() {
+      if (!confirm("確定要清除已下載紀錄嗎？清除後，以前下載過的影片會重新被下載。")) return;
+      try {
+        const res = await apiFetch("/api/clear-archive", { method: "POST" });
+        const data = await res.json();
+        alert(data.message || "已清除");
+      } catch (e) {
+        alert("清除失敗，請稍後再試");
+      }
+    }
   </script>
 </body>
 </html>

@@ -405,6 +405,7 @@ def build_ydl_opts(username: str, task_id: str, opts: BatchRequest, logger: Ytdl
 
     if opts.embed_thumb and opts.mode in ("video", "audio"):
         ydl_opts["writethumbnail"] = True
+        ydl_opts["postprocessors"].append({"key": "FFmpegThumbnailsConvertor", "format": "jpg"})
         ydl_opts["postprocessors"].append({"key": "EmbedThumbnail"})
 
     if opts.embed_meta and opts.mode in ("video", "audio"):
@@ -618,6 +619,17 @@ def extract_preview_sync(username: str, urls: list[str], no_playlist: bool, use_
                     "thumbnail": e.get("thumbnail") or "",
                 })
     return items
+
+
+@app.post("/api/clear-archive")
+async def clear_archive(request: Request):
+    username = get_current_user(request)
+    user_dir = get_user_dir(username)
+    archive_path = os.path.join(user_dir, "archive.txt")
+    if os.path.isfile(archive_path):
+        os.replace(archive_path, archive_path + ".bak")
+        return {"ok": True, "message": "已清除下載紀錄（舊紀錄已備份為 archive.txt.bak）"}
+    return {"ok": True, "message": "目前沒有下載紀錄需要清除"}
 
 @app.post("/api/preview")
 async def preview_metadata(req: PreviewRequest, request: Request):
