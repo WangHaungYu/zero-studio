@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a101d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="yt-dlp Studio" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+  <title>yt-dlp LAN Studio</title>
+  <style>
+    :root {
+      --bg: #05070c;
+      --card: rgba(13, 19, 32, 0.72);
+      --card-inner: rgba(8, 12, 22, 0.65);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(96, 165, 250, 0.35);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.32);
+      --accent-hover: #2563eb;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --err: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 15% 10%, rgba(37, 99, 235, 0.24), transparent 60%),
+        radial-gradient(ellipse 70% 50% at 85% 20%, rgba(56, 189, 248, 0.14), transparent 55%),
+        radial-gradient(ellipse 90% 60% at 50% 100%, rgba(30, 64, 175, 0.2), transparent 65%);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.5;
+      padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+      min-height: 100vh;
+    }
+    .container { max-width: 1280px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .auth-wrap { max-width: 420px; margin: 12vh auto 0; padding: 0 4px; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    header h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+    .badge {
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: rgba(59, 130, 246, 0.15);
+      color: #93c5fd;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      white-space: nowrap;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .kpi-label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-value { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    }
+    .studio-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .studio-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 6px; }
+    textarea, select, input[type="text"], input[type="password"], input[type="file"] {
+      width: 100%;
+      background: var(--card-inner);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.94rem;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    textarea:focus, select:focus, input[type="text"]:focus, input[type="password"]:focus {
+      border-color: var(--border-strong);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+    }
+    textarea { min-height: 112px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin-top: 12px; }
+    .checks { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-top: 14px; font-size: 0.88rem; }
+    .checks label { display: inline-flex; align-items: center; gap: 7px; margin: 0; color: var(--text); cursor: pointer; }
+    .actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s, background 0.15s, border-color 0.15s;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-sm { padding: 7px 12px; font-size: 0.82rem; border-radius: 8px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff;
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #60a5fa, #2563eb); }
+    .btn-secondary { background: rgba(30, 41, 59, 0.72); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: rgba(51, 65, 85, 0.8); }
+    .btn-warn { background: rgba(120, 53, 15, 0.45); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .btn-warn:hover { background: rgba(146, 64, 14, 0.6); }
+    .btn-ok { background: rgba(6, 78, 59, 0.48); color: #a7f3d0; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .btn-ok:hover { background: rgba(6, 95, 70, 0.65); }
+    .btn-danger { background: rgba(127, 29, 29, 0.45); color: #fecaca; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .btn-danger:hover { background: rgba(153, 27, 27, 0.6); }
+    .csv-box {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px dashed rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      background: var(--card-inner);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .csv-box input[type="file"] { max-width: 260px; padding: 6px 8px; font-size: 0.84rem; }
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .select-all-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 0.84rem; color: var(--text); cursor: pointer; }
+    .scroll-list { max-height: 320px; overflow-y: auto; padding-right: 4px; }
+    .scroll-list::-webkit-scrollbar { width: 6px; }
+    .scroll-list::-webkit-scrollbar-track { background: transparent; }
+    .scroll-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 6px; }
+    .task {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      background: var(--card-inner);
+      margin-top: 8px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .task:first-child { margin-top: 0; }
+    .task input[type="checkbox"] { width: 16px; height: 16px; margin-top: 3px; cursor: pointer; flex-shrink: 0; }
+    .task-body { flex: 1; min-width: 0; }
+    .task-top { display: flex; justify-content: space-between; gap: 10px; font-size: 0.9rem; }
+    .task-title { font-weight: 600; word-break: break-word; }
+    .task-meta { font-size: 0.78rem; color: var(--muted); margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-variant-numeric: tabular-nums; }
+    .bar { height: 6px; background: rgba(148, 163, 184, 0.16); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .bar > div { height: 100%; background: linear-gradient(90deg, #3b82f6, #60a5fa); transition: width 0.25s; }
+    .status-completed { color: var(--ok); }
+    .status-paused { color: var(--warn); }
+    .status-error { color: var(--err); }
+    .error-item { border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 12px; padding: 10px 12px; background: rgba(69, 10, 10, 0.28); margin-top: 8px; font-size: 0.84rem; }
+    .error-item:first-child { margin-top: 0; }
+    .error-top { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .error-title { font-weight: 600; color: #fca5a5; word-break: break-word; }
+    .error-time { font-size: 0.74rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .success-item { border: 1px solid rgba(16, 185, 129, 0.35); border-radius: 12px; padding: 10px 12px; background: rgba(6, 78, 59, 0.24); margin-top: 8px; font-size: 0.84rem; }
+    .success-item:first-child { margin-top: 0; }
+    .success-title { font-weight: 600; color: #6ee7b7; word-break: break-word; }
+    .success-msg { color: #a7f3d0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; }
+    .error-msg { color: #fecaca; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tabs button { flex: 1; }
+    .main-nav {
+      display: flex;
+      gap: 8px;
+      background: var(--card);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 6px;
+    }
+    .main-nav button { flex: 1; padding: 10px 14px; font-size: 0.94rem; border-radius: 10px; }
+
+    /* RWD: 平板與手機 */
+    @media (max-width: 1024px) {
+      .studio-grid { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      body { padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+      header { padding: 12px 14px; border-radius: 14px; }
+      header h1 { font-size: 1.18rem; }
+      .card { padding: 14px; border-radius: 14px; }
+      .kpi-value { font-size: 1.28rem; }
+      .csv-box input[type="file"] { max-width: 100%; }
+      .actions button { flex: 1; min-width: 140px; }
+      .task-top { flex-direction: column; gap: 4px; }
+      .scroll-list { max-height: 280px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 登入 / 註冊畫面 -->
+  <div id="authScreen" class="auth-wrap" style="display:none;">
+    <div class="card">
+      <div style="text-align:center; margin-bottom:16px;">
+        <h1 style="font-size:1.4rem;">yt-dlp LAN Studio</h1>
+        <p style="font-size:0.85rem; color:var(--muted); margin-top:4px;">登入後即可進入你的專屬下載空間</p>
+      </div>
+<p style="text-align:center; font-size:0.8rem; color:var(--muted); margin-bottom:14px;">已關閉自由註冊，請使用管理員核發的帳號登入</p>
+      <form onsubmit="submitAuth(event)">
+        <div style="margin-bottom:12px;">
+          <label for="authUser">帳號（3–32 位英數、底線或連字號）</label>
+          <input type="text" id="authUser" required autocomplete="username" placeholder="例如：alex01" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label for="authPass">密碼（至少 4 碼）</label>
+          <input type="password" id="authPass" required autocomplete="current-password" placeholder="請輸入密碼" />
+        </div>
+        <div id="authErr" style="color:var(--err); font-size:0.85rem; margin-bottom:10px;"></div>
+        <button id="authSubmitBtn" class="btn-primary" style="width:100%;" type="submit">登入</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 登入後專屬工作區 -->
+  <div id="appScreen" class="container" style="display:none;">
+    <header style="flex-wrap:wrap; gap:10px;">
+      <div>
+        <h1>yt-dlp LAN Studio</h1>
+        <div id="sysInfo" style="font-size:0.78rem; color:var(--muted);">yt-dlp 版本讀取中...</div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <button class="btn-secondary btn-sm" id="btnUpdateYtdlp" onclick="updateYtdlpNow()">更新 yt-dlp</button>
+        <button class="btn-danger btn-sm" onclick="resetAllSession()">免重開重來</button>
+        <button class="btn-secondary btn-sm" onclick="logout()">登出</button>
+        <span class="badge">RWD PWA v29</span>
+      </div>
+    </header>
+
+    <nav class="main-nav">
+      <button id="navStudio" class="btn-primary" onclick="switchMainTab('studio')">yt-dlp LAN Studio</button>
+      <button id="navCloud" class="btn-secondary" onclick="switchMainTab('cloud')">雲端空間 <span id="navFileBadge" style="font-size:0.8rem; opacity:0.85;">(0)</span></button>
+      <button id="navAdmin" class="btn-secondary" style="display:none;" onclick="switchMainTab('admin')">管理員後台</button>
+    </nav>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <span class="kpi-label">雲端檔案</span>
+        <span class="kpi-value" id="kpiFiles">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">已用空間</span>
+        <span class="kpi-value" id="kpiUsage">0 B</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">下載駐列</span>
+        <span class="kpi-value" id="kpiTasks">0</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">成功 / 錯誤</span>
+        <span class="kpi-value"><span id="kpiOk" style="color:var(--ok);">0</span><span style="color:var(--muted); font-size:1rem;"> / </span><span id="kpiErr" style="color:var(--err);">0</span></span>
+      </div>
+    </section>
+
+    <div id="tabStudioView" class="studio-grid">
+    <div class="studio-col">
+
+    <section class="card">
+      <label for="urls">多網址批次輸入（每行一個網址，自動排隊下載）</label>
+      <textarea id="urls" placeholder="https://www.youtube.com/watch?v=...&#10;https://www.youtube.com/watch?v=..."></textarea>
+
+      <div class="csv-box">
+        <div>
+          <strong style="font-size:0.9rem;">CSV 批次匯入</strong>
+          <div style="font-size:0.8rem; color:var(--muted);">欄位：<code>url,artist,title,album</code>（UTF-8 編碼）</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="file" id="csvFile" accept=".csv,text/csv" />
+          <button class="btn-secondary btn-sm" onclick="document.getElementById('csvFile').value=''">清除 CSV</button>
+        </div>
+      </div>
+
+      <div class="csv-box">
+        <div>
+          <strong style="font-size:0.9rem;">Cookies.txt 登入憑證（選填，僅限你的帳號使用）</strong>
+          <div id="cookieStatus" style="font-size:0.8rem; color:var(--muted);">狀態讀取中...</div>
+          <label style="display:inline-flex; align-items:center; gap:6px; margin:6px 0 0 0; color:var(--text); font-size:0.85rem; cursor:pointer;">
+            <input type="checkbox" id="use_cookies" /> 使用 Cookies 下載（未勾選則走免 Cookie 模式）
+          </label>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="file" id="cookieFile" accept=".txt,text/plain" />
+          <button class="btn-secondary btn-sm" onclick="uploadCookie()">上傳 Cookies</button>
+          <button class="btn-danger btn-sm" id="btnDelCookie" style="display:none;" onclick="deleteCookie()">移除</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label for="mode">下載模式</label>
+          <select id="mode">
+            <option value="video">影片（含音訊）</option>
+            <option value="audio">純音訊</option>
+            <option value="sub">僅下載字幕</option>
+          </select>
+        </div>
+        <div id="wrap-quality">
+          <label for="quality">畫質上限</label>
+          <select id="quality">
+            <option value="best">最高畫質</option>
+            <option value="2160">4K (2160p)</option>
+            <option value="1080" selected>1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+          </select>
+        </div>
+        <div id="wrap-container">
+          <label for="container">影片容器</label>
+          <select id="container">
+            <option value="mp4">MP4</option>
+            <option value="mkv">MKV</option>
+            <option value="webm">WebM</option>
+          </select>
+        </div>
+        <div id="wrap-audio" style="display:none;">
+          <label for="audio_format">音訊格式</label>
+          <select id="audio_format">
+            <option value="mp3">MP3</option>
+            <option value="m4a">M4A (AAC)</option>
+            <option value="flac">FLAC</option>
+            <option value="wav">WAV</option>
+          </select>
+        </div>
+        <div id="wrap-audio-quality" style="display:none;">
+          <label for="audio_quality">音訊品質</label>
+          <select id="audio_quality">
+            <option value="0">最高動態品質 (Best/VBR)</option>
+            <option value="320">320 kbps</option>
+            <option value="256">256 kbps</option>
+            <option value="192" selected>192 kbps（推薦）</option>
+            <option value="128">128 kbps（較小）</option>
+          </select>
+        </div>
+        <div>
+          <label for="fragments">併發碎片加速 (-N)</label>
+          <select id="fragments">
+            <option value="1" selected>1（最穩，防 403）</option>
+            <option value="2">2（穩定）</option>
+            <option value="4">4（較快）</option>
+            <option value="8">8（極速）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-top:12px;">
+        <div>
+          <label for="custom_artist">自訂演唱者 Metadata（選填，留白則用預設）</label>
+          <input type="text" id="custom_artist" placeholder="例如：周杰倫" />
+        </div>
+        <div>
+          <label for="custom_title">自訂曲目名稱 Metadata（選填，留白則用原標題）</label>
+          <input type="text" id="custom_title" placeholder="例如：晴天" />
+        </div>
+        <div>
+          <label for="custom_album">自訂專輯名稱 Metadata（選填，留白則用預設）</label>
+          <input type="text" id="custom_album" placeholder="例如：葉惠美" />
+        </div>
+      </div>
+
+      <div class="checks">
+        <label><input type="checkbox" id="embed_thumb" checked /> 嵌入縮圖</label>
+        <label><input type="checkbox" id="embed_meta" checked /> 嵌入中繼資料</label>
+        <label><input type="checkbox" id="embed_subs" /> 嵌入字幕（中/英）</label>
+        <label><input type="checkbox" id="auto_subs" /> 包含自動生成字幕</label>
+        <label><input type="checkbox" id="no_playlist" checked /> 僅下載單部（忽略播放清單）</label>
+      </div>
+
+      <div class="csv-box" style="margin-top:12px;">
+        <div>
+          <strong style="font-size:0.88rem;">寫入檔案的 Metadata 欄位</strong>
+          <div style="font-size:0.78rem; color:var(--muted);">可勾選要保留寫入的欄位（適合 music.youtube.com）</div>
+        </div>
+        <div class="checks" style="margin-top:0;">
+          <label><input type="checkbox" id="meta_title" checked /> 曲名 (Title)</label>
+          <label><input type="checkbox" id="meta_artist" checked /> 歌手 (Artist)</label>
+          <label><input type="checkbox" id="meta_album" checked /> 專輯 (Album)</label>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn-primary" onclick="submitAll()">加入批次駐列</button>
+        <button class="btn-ok" id="btnPreview" onclick="previewUrls()">解析預覽 Metadata</button>
+        <button class="btn-secondary" onclick="document.getElementById('urls').value=''; document.getElementById('csvFile').value=''; document.getElementById('previewPanel').style.display='none';">清除網址與 CSV</button>
+      </div>
+    </section>
+
+    <section class="card" id="previewPanel" style="display:none;">
+      <div class="section-header">
+        <strong>解析預覽（可編輯歌手／歌名／專輯後逐筆加入駐列） <span id="previewCount" style="color:var(--accent); font-weight:600; font-size:0.85rem;">(0 筆)</span></strong>
+        <div class="toolbar">
+          <button class="btn-primary btn-sm" onclick="submitPreviewSelected()">全部加入駐列</button>
+          <button class="btn-secondary btn-sm" onclick="document.getElementById('previewPanel').style.display='none'">關閉</button>
+        </div>
+      </div>
+      <div id="previewList" class="scroll-list" style="max-height:380px;"></div>
+    </section>
+
+
+
+    </div>
+    <div class="studio-col">
+    <section class="card">
+      <div class="section-header">
+        <strong>正確訊息 / 下載確認（新到舊，可滑動檢視） <span id="successCount" style="color:var(--ok); font-weight:600; font-size:0.85rem;">(0 筆)</span></strong>
+        <button class="btn-ok btn-sm" onclick="clearSuccess()">清空正確紀錄</button>
+      </div>
+      <div id="successLogs" class="scroll-list">
+        <p style="color:var(--muted); font-size:0.9rem;">目前沒有完成紀錄</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <strong>Error 錯誤紀錄（新到舊，可滑動檢視） <span id="errorCount" style="color:var(--err); font-weight:600; font-size:0.85rem;">(0 筆)</span></strong>
+        <button class="btn-danger btn-sm" onclick="clearErrors()">清空錯誤紀錄</button>
+      </div>
+      <div id="errors" class="scroll-list">
+        <p style="color:var(--muted); font-size:0.9rem;">目前沒有錯誤紀錄</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-header">
+        <strong>下載駐列與進度（新到舊，可滑動檢視） <span id="taskCount" style="color:var(--muted); font-weight:600; font-size:0.85rem;">(已勾選 0 筆)</span></strong>
+        <div class="toolbar">
+          <button id="btnPauseResume" class="btn-warn btn-sm" onclick="togglePauseAll()">全部暫停</button>
+          <label class="select-all-label">
+            <input type="checkbox" id="selectAll" onchange="toggleSelectAll(this.checked)" /> 全選
+          </label>
+          <button class="btn-danger btn-sm" onclick="deleteSelected()">刪除已勾選</button>
+          <button class="btn-ok btn-sm" onclick="clearCompletedTasks()">清除已完成</button>
+          <button class="btn-secondary btn-sm" onclick="clearAllTasks()">清空駐列</button>
+        </div>
+      </div>
+      <div id="tasks" class="scroll-list">
+        <p style="color:var(--muted); font-size:0.9rem;">目前沒有任務</p>
+      </div>
+    </section>
+    </div>
+    </div>
+
+    <div id="tabCloudView" style="display:none; flex-direction:column; gap:16px;">
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <strong style="font-size:1.05rem;">我的雲端空間 <span id="fileCount" style="color:var(--accent); font-weight:600; font-size:0.85rem;">(0 筆)</span></strong>
+            <div id="cloudUsage" style="font-size:0.8rem; color:var(--muted); margin-top:2px;">已使用：0 B</div>
+          </div>
+          <button class="btn-secondary btn-sm" onclick="fetchFiles()">重新整理清單</button>
+        </div>
+
+        <div class="csv-box" style="margin-top:0; margin-bottom:12px;">
+          <div>
+            <strong style="font-size:0.9rem;">上傳檔案到雲端空間</strong>
+            <div style="font-size:0.8rem; color:var(--muted);">與 yt-dlp 下載的檔案共用同一個專屬資料夾</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="file" id="cloudUploadFile" />
+            <button class="btn-primary btn-sm" onclick="uploadToCloud()">上傳</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <input type="text" id="cloudSearch" placeholder="搜尋檔名..." oninput="renderFilesList()" />
+        </div>
+
+        <div id="filesList" class="scroll-list" style="max-height:560px;">
+          <p style="color:var(--muted); font-size:0.9rem;">目前沒有檔案</p>
+        </div>
+      </section>
+    </div>
+
+    <div id="tabAdminView" style="display:none; flex-direction:column; gap:16px;">
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <strong style="font-size:1.05rem;">管理員後台 — 會員管理</strong>
+            <div style="font-size:0.8rem; color:var(--muted); margin-top:2px;">已關閉自由註冊，由管理員統一新增與刪除帳號</div>
+          </div>
+          <button class="btn-secondary btn-sm" onclick="fetchAdminUsers()">重新整理會員</button>
+        </div>
+
+        <form class="csv-box" style="margin-top:0; margin-bottom:14px;" onsubmit="adminCreateUser(event)">
+          <div class="grid" style="width:100%; margin-top:0; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px;">
+            <input type="text" id="newUsername" placeholder="新帳號（3–32 位英數）" required />
+            <input type="password" id="newPassword" placeholder="密碼（至少 4 碼）" required />
+            <button class="btn-primary btn-sm" type="submit">新增會員帳號</button>
+          </div>
+        </form>
+
+        <div id="adminUsersList" class="scroll-list" style="max-height:460px;">
+          <p style="color:var(--muted); font-size:0.9rem;">讀取中...</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    let authMode = "login";
+    let currentUserRole = "user";
+    let pollTimer = null;
+    const selectedIds = new Set();
+    let currentTaskIds = [];
+    let isQueuePaused = false;
+
+    const modeEl = document.getElementById("mode");
+    modeEl.addEventListener("change", () => {
+      const m = modeEl.value;
+      document.getElementById("wrap-quality").style.display = m === "video" ? "block" : "none";
+      document.getElementById("wrap-container").style.display = m === "video" ? "block" : "none";
+      document.getElementById("wrap-audio").style.display = m === "audio" ? "block" : "none";
+      document.getElementById("wrap-audio-quality").style.display = m === "audio" ? "block" : "none";
+    });
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById("authErr").textContent = "";
+      const isLogin = mode === "login";
+      document.getElementById("tabLogin").className = isLogin ? "btn-primary btn-sm" : "btn-secondary btn-sm";
+      document.getElementById("tabRegister").className = !isLogin ? "btn-primary btn-sm" : "btn-secondary btn-sm";
+      document.getElementById("authSubmitBtn").textContent = isLogin ? "登入" : "註冊並進入空間";
+      document.getElementById("authPass").autocomplete = isLogin ? "current-password" : "new-password";
+    }
+
+    function showAuthScreen() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      document.getElementById("appScreen").style.display = "none";
+      document.getElementById("authScreen").style.display = "block";
+    }
+
+    function showAppScreen() {
+      document.getElementById("authScreen").style.display = "none";
+      document.getElementById("appScreen").style.display = "flex";
+      selectedIds.clear();
+      fetchYtdlpStatus();
+      fetchQueueState();
+      fetchCookieStatus();
+      fetchFiles();
+      fetchSuccess();
+      fetchErrors();
+      fetchTasks();
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(() => {
+        fetchQueueState();
+        fetchTasks();
+        fetchFiles();
+        fetchSuccess();
+        fetchErrors();
+      }, 800);
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const errEl = document.getElementById("authErr");
+      errEl.textContent = "";
+      const username = document.getElementById("authUser").value.trim();
+      const password = document.getElementById("authPass").value;
+      const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        document.getElementById("authPass").value = "";
+        await checkAuthOnLoad();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        errEl.textContent = data.detail || "操作失敗，請稍後再試";
+      }
+    }
+
+    async function logout() {
+      await fetch("/api/auth/logout", { method: "POST" });
+      showAuthScreen();
+    }
+
+    async function checkAuthOnLoad() {
+      const res = await fetch("/api/auth/me");
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        currentUserRole = data.role || "user";
+        const navAdmin = document.getElementById("navAdmin");
+        if (navAdmin) navAdmin.style.display = currentUserRole === "admin" ? "inline-flex" : "none";
+        showAppScreen();
+      } else {
+        showAuthScreen();
+      }
+    }
+
+    async function apiFetch(url, options) {
+      const res = await fetch(url, options);
+      if (res.status === 401) {
+        showAuthScreen();
+      }
+      return res;
+    }
+
+    async function fetchYtdlpStatus() {
+      try {
+        const res = await apiFetch("/api/ytdlp/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("sysInfo").textContent =
+          `yt-dlp: ${data.current_version} ｜ ${data.last_result} ｜ 帳號: ${data.current_user}`;
+        const btn = document.getElementById("btnUpdateYtdlp");
+        btn.disabled = Boolean(data.updating);
+        btn.textContent = data.updating ? "更新中..." : "更新 yt-dlp";
+      } catch (e) {}
+    }
+
+    async function updateYtdlpNow() {
+      const btn = document.getElementById("btnUpdateYtdlp");
+      btn.disabled = true;
+      btn.textContent = "更新中...";
+      try {
+        const res = await apiFetch("/api/ytdlp/update", { method: "POST" });
+        const data = await res.json();
+        alert(data.message || "更新完成");
+      } catch (e) {
+        alert("更新請求失敗");
+      } finally {
+        fetchYtdlpStatus();
+      }
+    }
+
+    async function resetAllSession() {
+      if (!confirm("確定要清空自己空間內的駐列、成功與錯誤紀錄嗎？（不會影響已下載檔案與其他會員）")) return;
+      const res = await apiFetch("/api/reset-all", { method: "POST" });
+      if (res.ok) {
+        selectedIds.clear();
+        fetchQueueState();
+        fetchTasks();
+        fetchSuccess();
+        fetchErrors();
+      }
+    }
+
+    async function fetchQueueState() {
+      try {
+        const res = await apiFetch("/api/queue/state");
+        if (!res.ok) return;
+        const data = await res.json();
+        isQueuePaused = Boolean(data.paused);
+        const btn = document.getElementById("btnPauseResume");
+        btn.textContent = isQueuePaused ? "繼續下載" : "全部暫停";
+        btn.className = isQueuePaused ? "btn-ok btn-sm" : "btn-warn btn-sm";
+      } catch (e) {}
+    }
+
+    async function togglePauseAll() {
+      const url = isQueuePaused ? "/api/queue/resume" : "/api/queue/pause";
+      const res = await apiFetch(url, { method: "POST" });
+      if (res.ok) {
+        await fetchQueueState();
+        fetchTasks();
+      }
+    }
+
+    async function fetchCookieStatus() {
+      try {
+        const res = await apiFetch("/api/cookies");
+        if (!res.ok) return;
+        const data = await res.json();
+        const statusEl = document.getElementById("cookieStatus");
+        const delBtn = document.getElementById("btnDelCookie");
+        const chk = document.getElementById("use_cookies");
+        if (data.exists) {
+          statusEl.innerHTML = `<span class="status-completed">已上傳（${data.size} bytes）</span>`;
+          delBtn.style.display = "inline-block";
+          chk.disabled = false;
+        } else {
+          statusEl.textContent = "目前未上傳（使用免 Cookie 模式）";
+          delBtn.style.display = "none";
+          chk.checked = false;
+          chk.disabled = true;
+        }
+      } catch (e) {}
+    }
+
+    async function uploadCookie() {
+      const input = document.getElementById("cookieFile");
+      if (!input.files.length) return alert("請先選擇 cookies.txt 檔案！");
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      const res = await apiFetch("/api/cookies/upload", { method: "POST", body: form });
+      if (res.ok) {
+        input.value = "";
+        fetchCookieStatus();
+        alert("Cookies 上傳成功！僅限你的帳號使用。");
+      } else {
+        alert("上傳失敗，請檢查檔案或容器權限。");
+      }
+    }
+
+    async function deleteCookie() {
+      if (!confirm("確定要移除已上傳的 cookies.txt 嗎？")) return;
+      const res = await apiFetch("/api/cookies/delete", { method: "POST" });
+      if (res.ok) fetchCookieStatus();
+    }
+
+    let previewItems = [];
+
+    function getSelectedMetaFields() {
+      const fields = [];
+      if (document.getElementById("meta_title")?.checked) fields.push("title");
+      if (document.getElementById("meta_artist")?.checked) fields.push("artist");
+      if (document.getElementById("meta_album")?.checked) fields.push("album");
+      return fields;
+    }
+
+    async function previewUrls() {
+      const raw = document.getElementById("urls").value;
+      const urls = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!urls.length) return alert("請先貼上網址（單曲或播放清單）！");
+      const btn = document.getElementById("btnPreview");
+      btn.disabled = true;
+      btn.textContent = "解析中...";
+      try {
+        const res = await apiFetch("/api/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            urls,
+            no_playlist: document.getElementById("no_playlist").checked,
+            use_cookies: document.getElementById("use_cookies").checked,
+          }),
+        });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          return alert(d.detail || "解析失敗");
+        }
+        const data = await res.json();
+        previewItems = data.items || [];
+        renderPreview();
+      } catch (e) {
+        alert("解析請求失敗");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "解析預覽 Metadata";
+      }
+    }
+
+    function renderPreview() {
+      const panel = document.getElementById("previewPanel");
+      const list = document.getElementById("previewList");
+      document.getElementById("previewCount").textContent = `(${previewItems.length} 筆)`;
+      if (!previewItems.length) {
+        panel.style.display = "block";
+        list.innerHTML = '<p style="color:var(--muted); font-size:0.9rem;">解析不到任何曲目，請確認網址或 Cookies 設定。</p>';
+        return;
+      }
+      panel.style.display = "block";
+      list.innerHTML = previewItems.map((it, idx) => `
+        <div class="task" style="flex-direction:column; gap:8px;">
+          <div class="task-top" style="width:100%;">
+            <label style="display:inline-flex; align-items:center; gap:6px; margin:0; color:var(--text); cursor:pointer;">
+              <input type="checkbox" id="pv_chk_${idx}" checked style="width:16px; height:16px;" />
+              <span style="font-size:0.82rem; color:var(--muted);">${escapeHtml(it.year || "")} ${it.duration ? `· ${Math.floor(it.duration/60)}:${String(it.duration%60).padStart(2,"0")}` : ""}</span>
+            </label>
+            <button class="btn-danger btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="previewItems.splice(${idx},1); renderPreview();">移除</button>
+          </div>
+          <div class="grid" style="width:100%; margin-top:0; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:8px;">
+            <input type="text" id="pv_title_${idx}" value="${escapeHtml(it.title)}" placeholder="曲名" style="padding:6px 8px; font-size:0.84rem;" />
+            <input type="text" id="pv_artist_${idx}" value="${escapeHtml(it.artist)}" placeholder="歌手" style="padding:6px 8px; font-size:0.84rem;" />
+            <input type="text" id="pv_album_${idx}" value="${escapeHtml(it.album)}" placeholder="專輯" style="padding:6px 8px; font-size:0.84rem;" />
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function submitPreviewSelected() {
+      const meta_fields = getSelectedMetaFields();
+      let sent = 0;
+      for (let i = 0; i < previewItems.length; i++) {
+        const chk = document.getElementById(`pv_chk_${i}`);
+        if (!chk || !chk.checked) continue;
+        const it = previewItems[i];
+        const payload = {
+          urls: [it.url],
+          mode: modeEl.value,
+          quality: document.getElementById("quality").value,
+          container: document.getElementById("container").value,
+          audio_format: document.getElementById("audio_format").value,
+          audio_quality: document.getElementById("audio_quality").value,
+          concurrent_fragments: Number(document.getElementById("fragments").value),
+          custom_title: (document.getElementById(`pv_title_${i}`)?.value || "").trim(),
+          custom_artist: (document.getElementById(`pv_artist_${i}`)?.value || "").trim(),
+          custom_album: (document.getElementById(`pv_album_${i}`)?.value || "").trim(),
+          embed_thumb: document.getElementById("embed_thumb").checked,
+          embed_meta: document.getElementById("embed_meta").checked,
+          embed_subs: document.getElementById("embed_subs").checked,
+          auto_subs: document.getElementById("auto_subs").checked,
+          no_playlist: true,
+          use_cookies: document.getElementById("use_cookies").checked,
+          meta_fields,
+        };
+        const res = await apiFetch("/api/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) sent++;
+      }
+      if (sent > 0) {
+        document.getElementById("previewPanel").style.display = "none";
+        document.getElementById("urls").value = "";
+        fetchTasks();
+        alert(`已將 ${sent} 筆曲目（含自訂 Metadata）加入下載駐列！`);
+      } else {
+        alert("請至少勾選一筆曲目！");
+      }
+    }
+
+    async function submitAll() {
+      const raw = document.getElementById("urls").value;
+      const urls = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const csvInput = document.getElementById("csvFile");
+      const hasCsv = csvInput.files && csvInput.files.length > 0;
+      if (!urls.length && !hasCsv) return alert("請至少輸入一個網址，或選擇 CSV 檔案！");
+      if (urls.length) await submitBatch(true);
+      if (hasCsv) await uploadCsv(true);
+      fetchTasks();
+    }
+
+    async function submitBatch(skipAlert = false) {
+      const raw = document.getElementById("urls").value;
+      const urls = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!urls.length) { if (!skipAlert) alert("請至少輸入一個網址！"); return; }
+      const payload = {
+        urls,
+        mode: modeEl.value,
+        quality: document.getElementById("quality").value,
+        container: document.getElementById("container").value,
+        audio_format: document.getElementById("audio_format").value,
+        audio_quality: document.getElementById("audio_quality").value,
+        concurrent_fragments: Number(document.getElementById("fragments").value),
+        custom_artist: document.getElementById("custom_artist").value.trim(),
+        custom_title: document.getElementById("custom_title").value.trim(),
+        custom_album: document.getElementById("custom_album").value.trim(),
+        embed_thumb: document.getElementById("embed_thumb").checked,
+        embed_meta: document.getElementById("embed_meta").checked,
+        embed_subs: document.getElementById("embed_subs").checked,
+        auto_subs: document.getElementById("auto_subs").checked,
+        no_playlist: document.getElementById("no_playlist").checked,
+        use_cookies: document.getElementById("use_cookies").checked,
+        meta_fields: [
+          ...(document.getElementById("meta_title")?.checked ? ["title"] : []),
+          ...(document.getElementById("meta_artist")?.checked ? ["artist"] : []),
+          ...(document.getElementById("meta_album")?.checked ? ["album"] : []),
+        ]
+      };
+      const res = await apiFetch("/api/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        document.getElementById("urls").value = "";
+        fetchTasks();
+      }
+    }
+
+    async function uploadCsv() {
+      const input = document.getElementById("csvFile");
+      if (!input.files.length) return alert("請先選擇 CSV 檔案！");
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      form.append("mode", modeEl.value);
+      form.append("quality", document.getElementById("quality").value);
+      form.append("container", document.getElementById("container").value);
+      form.append("audio_format", document.getElementById("audio_format").value);
+      form.append("audio_quality", document.getElementById("audio_quality").value);
+      form.append("concurrent_fragments", document.getElementById("fragments").value);
+      form.append("embed_thumb", document.getElementById("embed_thumb").checked);
+      form.append("embed_meta", document.getElementById("embed_meta").checked);
+      form.append("embed_subs", document.getElementById("embed_subs").checked);
+      form.append("auto_subs", document.getElementById("auto_subs").checked);
+      form.append("no_playlist", document.getElementById("no_playlist").checked);
+      form.append("use_cookies", document.getElementById("use_cookies").checked);
+      const res = await apiFetch("/api/import-csv", { method: "POST", body: form });
+      if (res.ok) {
+        const data = await res.json();
+        input.value = "";
+        alert(`已成功匯入 ${data.count} 筆任務！`);
+        fetchTasks();
+      } else {
+        alert("CSV 匯入失敗，請確認檔案格式為 UTF-8 編碼且包含 url 欄位。");
+      }
+    }
+
+    function toggleTask(id, checked) {
+      if (checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+      syncSelectAllCheckbox();
+    }
+
+    function toggleSelectAll(checked) {
+      if (checked) currentTaskIds.forEach(id => selectedIds.add(id));
+      else selectedIds.clear();
+      fetchTasks();
+    }
+
+    function updateTaskSelectedCount() {
+      const countEl = document.getElementById("taskCount");
+      if (countEl) countEl.textContent = `(已勾選 ${selectedIds.size} 筆)`;
+    }
+
+    function syncSelectAllCheckbox() {
+      updateTaskSelectedCount();
+      const el = document.getElementById("selectAll");
+      if (!currentTaskIds.length) { el.checked = false; return; }
+      el.checked = currentTaskIds.every(id => selectedIds.has(id));
+    }
+
+    async function deleteSelected() {
+      if (!selectedIds.size) return alert("請先勾選要刪除的任務！");
+      const res = await apiFetch("/api/tasks/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selectedIds) })
+      });
+      if (res.ok) { selectedIds.clear(); fetchTasks(); }
+    }
+
+    async function retryTask(id) {
+      const res = await apiFetch("/api/tasks/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [id] })
+      });
+      if (res.ok) fetchTasks();
+    }
+
+    async function clearCompletedTasks() {
+      const res = await apiFetch("/api/tasks/clear-completed", { method: "POST" });
+      if (res.ok) fetchTasks();
+    }
+
+    async function clearAllTasks() {
+      if (!currentTaskIds.length) return;
+      if (!confirm("確定要清空所有下載駐列資料嗎？")) return;
+      const res = await apiFetch("/api/tasks/clear", { method: "POST" });
+      if (res.ok) { selectedIds.clear(); fetchTasks(); }
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return "0 B";
+      const k = 1024;
+      const sizes = ["B", "KB", "MB", "GB"];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return (bytes / Math.pow(k, i)).toFixed(i === 0 ? 0 : 2) + " " + sizes[i];
+    }
+
+    let cachedFiles = [];
+
+    function switchMainTab(tab) {
+      const isStudio = tab === "studio";
+      const isCloud = tab === "cloud";
+      const isAdmin = tab === "admin";
+      document.getElementById("tabStudioView").style.display = isStudio ? "grid" : "none";
+      document.getElementById("tabCloudView").style.display = isCloud ? "flex" : "none";
+      const adminView = document.getElementById("tabAdminView");
+      if (adminView) adminView.style.display = isAdmin ? "flex" : "none";
+      document.getElementById("navStudio").className = isStudio ? "btn-primary" : "btn-secondary";
+      document.getElementById("navCloud").className = isCloud ? "btn-primary" : "btn-secondary";
+      const navAdmin = document.getElementById("navAdmin");
+      if (navAdmin) navAdmin.className = isAdmin ? "btn-primary" : "btn-secondary";
+      if (isCloud) fetchFiles();
+      if (isAdmin) fetchAdminUsers();
+    }
+
+    async function fetchAdminUsers() {
+      const box = document.getElementById("adminUsersList");
+      if (!box) return;
+      try {
+        const res = await apiFetch("/api/admin/users");
+        if (!res.ok) return;
+        const data = await res.json();
+        const users = data.users || [];
+        if (!users.length) {
+          box.innerHTML = '<p style="color:var(--muted); font-size:0.9rem;">目前沒有會員</p>';
+          return;
+        }
+        box.innerHTML = users.map(u => `
+          <div class="task" style="align-items:center;">
+            <div class="task-body">
+              <div class="task-top">
+                <span class="task-title">${escapeHtml(u.username)} ${u.role === "admin" ? '<span class="badge" style="margin-left:6px;">管理員</span>' : ''}</span>
+                <span style="font-size:0.8rem; color:var(--muted);">${u.file_count} 筆檔案 · ${formatBytes(u.total_size)}</span>
+              </div>
+              <div class="task-meta"><span>建立時間: ${escapeHtml(u.created_at)}</span></div>
+            </div>
+            ${u.role !== "admin" ? `<button class="btn-danger btn-sm" onclick="adminDeleteUser('${escapeHtml(u.username)}')">刪除帳號</button>` : ''}
+          </div>
+        `).join("");
+      } catch (e) {}
+    }
+
+    async function adminCreateUser(e) {
+      e.preventDefault();
+      const username = document.getElementById("newUsername").value.trim();
+      const password = document.getElementById("newPassword").value;
+      const res = await apiFetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        document.getElementById("newUsername").value = "";
+        document.getElementById("newPassword").value = "";
+        fetchAdminUsers();
+        alert(`已新增會員帳號：${data.username}`);
+      } else {
+        alert(data.detail || "新增失敗");
+      }
+    }
+
+    async function adminDeleteUser(username) {
+      if (!confirm(`確定要刪除會員帳號「${username}」嗎？（將移除其登入權限）`)) return;
+      const res = await apiFetch(`/api/admin/users/${encodeURIComponent(username)}/delete`, { method: "POST" });
+      if (res.ok) {
+        fetchAdminUsers();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || "刪除失敗");
+      }
+    }
+
+    function renderFilesList() {
+      const q = (document.getElementById("cloudSearch")?.value || "").trim().toLowerCase();
+      const filtered = q ? cachedFiles.filter(f => f.name.toLowerCase().includes(q)) : cachedFiles;
+      const box = document.getElementById("filesList");
+      if (!filtered.length) {
+        box.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">${q ? "找不到符合的檔案" : "目前沒有檔案"}</p>`;
+        return;
+      }
+      box.innerHTML = filtered.map(f => {
+        const enc = encodeURIComponent(f.name);
+        return `
+          <div class="task" style="align-items:center;">
+            <div class="task-body">
+              <div class="task-top">
+                <span class="task-title">${escapeHtml(f.name)}</span>
+                <span style="font-size:0.8rem; color:var(--muted); white-space:nowrap;">${formatBytes(f.size)}</span>
+              </div>
+              <div class="task-meta"><span>更新時間: ${escapeHtml(f.time)}</span></div>
+            </div>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+              <a href="/api/files/download/${enc}" download style="text-decoration:none;">
+                <button class="btn-primary btn-sm" type="button">下載</button>
+              </a>
+              <button class="btn-danger btn-sm" type="button" onclick="deleteFile('${enc}', '${escapeHtml(f.name).replace(/'/g, "\'")}')">刪除</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function fetchFiles() {
+      try {
+        const res = await apiFetch("/api/files");
+        if (!res.ok) return;
+        const data = await res.json();
+        cachedFiles = data;
+        const totalSize = data.reduce((sum, f) => sum + (f.size || 0), 0);
+        document.getElementById("fileCount").textContent = `(${data.length} 筆)`;
+        const badge = document.getElementById("navFileBadge");
+        if (badge) badge.textContent = `(${data.length})`;
+        const usage = document.getElementById("cloudUsage");
+        if (usage) usage.textContent = `已使用：${formatBytes(totalSize)}`;
+        const kf = document.getElementById("kpiFiles"); if (kf) kf.textContent = data.length;
+        const ku = document.getElementById("kpiUsage"); if (ku) ku.textContent = formatBytes(totalSize);
+        renderFilesList();
+      } catch (e) {}
+    }
+
+    async function uploadToCloud() {
+      const input = document.getElementById("cloudUploadFile");
+      if (!input.files.length) return alert("請先選擇要上傳的檔案！");
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      const res = await apiFetch("/api/files/upload", { method: "POST", body: form });
+      if (res.ok) {
+        input.value = "";
+        fetchFiles();
+        alert("檔案上傳成功！");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        alert(data.detail || "上傳失敗");
+      }
+    }
+
+    async function deleteFile(encodedName, displayName) {
+      if (!confirm(`確定要刪除檔案「${displayName}」嗎？`)) return;
+      const res = await apiFetch(`/api/files/delete/${encodedName}`, { method: "POST" });
+      if (res.ok) fetchFiles();
+    }
+
+    async function clearSuccess() {
+      const res = await apiFetch("/api/success/clear", { method: "POST" });
+      if (res.ok) fetchSuccess();
+    }
+
+    async function fetchSuccess() {
+      try {
+        const res = await apiFetch("/api/success");
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("successCount").textContent = `(${data.length} 筆)`;
+        const ko = document.getElementById("kpiOk"); if (ko) ko.textContent = data.length;
+        const box = document.getElementById("successLogs");
+        if (!data.length) {
+          box.innerHTML = '<p style="color:var(--muted); font-size:0.9rem;">目前沒有完成紀錄</p>';
+          return;
+        }
+        box.innerHTML = data.map(s => `
+          <div class="success-item">
+            <div class="error-top">
+              <span class="success-title">${escapeHtml(s.title || s.url)}</span>
+              <span class="error-time">${escapeHtml(s.time)}</span>
+            </div>
+            <div class="success-msg">${escapeHtml(s.message)}</div>
+          </div>
+        `).join("");
+      } catch (e) {}
+    }
+
+    async function clearErrors() {
+      const res = await apiFetch("/api/errors/clear", { method: "POST" });
+      if (res.ok) fetchErrors();
+    }
+
+    async function fetchErrors() {
+      try {
+        const res = await apiFetch("/api/errors");
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById("errorCount").textContent = `(${data.length} 筆)`;
+        const ke = document.getElementById("kpiErr"); if (ke) ke.textContent = data.length;
+        const box = document.getElementById("errors");
+        if (!data.length) {
+          box.innerHTML = '<p style="color:var(--muted); font-size:0.9rem;">目前沒有錯誤紀錄</p>';
+          return;
+        }
+        box.innerHTML = data.map(e => `
+          <div class="error-item">
+            <div class="error-top">
+              <span class="error-title">${escapeHtml(e.title || e.url)}</span>
+              <span class="error-time">${escapeHtml(e.time)}</span>
+            </div>
+            <div class="error-msg">${escapeHtml(e.error)}</div>
+          </div>
+        `).join("");
+      } catch (e) {}
+    }
+
+    async function fetchTasks() {
+      try {
+        const res = await apiFetch("/api/tasks");
+        if (!res.ok) return;
+        const data = await res.json();
+        currentTaskIds = data.map(t => t.id);
+        const kt = document.getElementById("kpiTasks"); if (kt) kt.textContent = data.length;
+        for (const id of Array.from(selectedIds)) {
+          if (!currentTaskIds.includes(id)) selectedIds.delete(id);
+        }
+        const box = document.getElementById("tasks");
+        if (!data.length) {
+          box.innerHTML = '<p style="color:var(--muted); font-size:0.9rem;">目前沒有任務</p>';
+          syncSelectAllCheckbox();
+          return;
+        }
+        box.innerHTML = data.map(t => {
+          const pct = parseFloat(t.progress) || (t.status === "completed" ? 100 : 0);
+          const statusMap = {
+            queued: "排隊中",
+            downloading: "下載中",
+            processing: "後處理合併中",
+            paused: "已暫停",
+            completed: "已完成",
+            error: "失敗"
+          };
+          const cls = t.status === "completed" ? "status-completed" : (t.status === "error" ? "status-error" : (t.status === "paused" ? "status-paused" : ""));
+          const checked = selectedIds.has(t.id) ? "checked" : "";
+          return `
+            <div class="task">
+              <input type="checkbox" ${checked} onchange="toggleTask('${t.id}', this.checked)" />
+              <div class="task-body">
+                <div class="task-top">
+                  <span class="task-title">${escapeHtml(t.title || t.url)}</span>
+                  <span class="${cls}">${statusMap[t.status] || t.status} ${escapeHtml(t.progress || "")}</span>
+                </div>
+                <div class="bar"><div style="width:${Math.min(100, Math.max(0, pct))}%"></div></div>
+                <div class="task-meta">
+                  ${t.speed ? `<span>速度: ${escapeHtml(t.speed)}</span>` : ""}
+                  ${t.eta ? `<span>剩餘: ${escapeHtml(t.eta)}</span>` : ""}
+                  ${t.error ? `<span class="status-error">錯誤: ${escapeHtml(t.error)}</span>` : ""}
+                  ${t.status === "error" ? `<button class="btn-warn btn-sm" style="padding:2px 8px; font-size:0.75rem;" onclick="retryTask('${t.id}')">重試</button>` : ""}
+                </div>
+              </div>
+            </div>
+          `;
+        }).join("");
+        syncSelectAllCheckbox();
+      } catch (e) {}
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    checkAuthOnLoad();
+  </script>
+</body>
+</html>

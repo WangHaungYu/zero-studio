@@ -1,0 +1,6 @@
+[2026-12-18] zero-studio (v29) 更新紀錄
+- 專案命名為 zero-studio（原 yt-dlp LAN Studio）
+- 建立 doce/ 文件資料夾：新增 安裝.md、使用.md、設定.md
+- 建立 log/ 紀錄資料夾：採用 log_yyyymmdd.log 格式，僅在有更新的日期寫入
+- 確認 v29 核心狀態：管理員後台、關閉自由註冊、pbkdf2_hmac 密碼雜湊、Metadata 解析預覽與編輯
+- 記錄常用指令：解壓縮更新、--no-cache 強制重建、重設管理員/會員密碼、資料庫雜湊驗證

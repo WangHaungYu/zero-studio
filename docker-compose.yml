@@ -1,0 +1,12 @@
+services:
+  ytdlp:
+    build: .
+    container_name: zero-studio
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:31652:8080"
+    volumes:
+      - ./downloads:/downloads
+    environment:
+      - ADMIN_USER=${ADMIN_USER:-admin}
+      - ADMIN_PASS=${ADMIN_PASS:-admin1234}
