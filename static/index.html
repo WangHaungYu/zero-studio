@@ -569,6 +569,20 @@
     let authMode = "login";
     let currentUserRole = "user";
     let pollTimer = null;
+    const lastRenderSig = {};
+    function userSelectingText() {
+      const sel = window.getSelection && window.getSelection();
+      return Boolean(sel && !sel.isCollapsed && sel.toString().trim());
+    }
+    // 資料沒變就不重繪 DOM；使用者正在選取文字時也先不重繪，
+    // 不然每 2 秒 innerHTML 重寫，選到一半就被洗掉沒辦法複製。
+    function shouldRender(key, data) {
+      const sig = JSON.stringify(data);
+      if (sig === lastRenderSig[key]) return false;
+      if (userSelectingText()) return false;
+      lastRenderSig[key] = sig;
+      return true;
+    }
     const selectedIds = new Set();
     let currentTaskIds = [];
     let isQueuePaused = false;
@@ -625,7 +639,7 @@
         fetchFiles();
         fetchSuccess();
         fetchErrors();
-      }, 800);
+      }, 2000);
     }
 
     async function submitAuth(e) {
@@ -1204,7 +1218,7 @@
         const res = await apiFetch("/api/download-queue");
         if (!res.ok) return;
         cachedQueue = await res.json();
-        renderDownloadQueue();
+        if (shouldRender("downloadQueue", cachedQueue)) renderDownloadQueue();
       } catch (e) {}
     }
 
@@ -1325,7 +1339,7 @@
         if (usage) usage.textContent = `已使用：${formatBytes(totalSize)}`;
         const kf = document.getElementById("kpiFiles"); if (kf) kf.textContent = data.length;
         const ku = document.getElementById("kpiUsage"); if (ku) ku.textContent = formatBytes(totalSize);
-        renderFilesList();
+        if (shouldRender("files", data)) renderFilesList();
         fetchDownloadQueue();
       } catch (e) {}
     }
@@ -1362,6 +1376,7 @@
         const res = await apiFetch("/api/success");
         if (!res.ok) return;
         const data = await res.json();
+        if (!shouldRender("success", data)) return;
         document.getElementById("successCount").textContent = `(${data.length} 筆)`;
         const ko = document.getElementById("kpiOk"); if (ko) ko.textContent = data.length;
         const box = document.getElementById("successLogs");
@@ -1391,6 +1406,7 @@
         const res = await apiFetch("/api/errors");
         if (!res.ok) return;
         const data = await res.json();
+        if (!shouldRender("errors", data)) return;
         document.getElementById("errorCount").textContent = `(${data.length} 筆)`;
         const ke = document.getElementById("kpiErr"); if (ke) ke.textContent = data.length;
         const box = document.getElementById("errors");
@@ -1415,6 +1431,7 @@
         const res = await apiFetch("/api/tasks");
         if (!res.ok) return;
         const data = await res.json();
+        if (!shouldRender("tasks", data)) return;
         currentTaskIds = data.map(t => t.id);
         const kt = document.getElementById("kpiTasks"); if (kt) kt.textContent = data.length;
         for (const id of Array.from(selectedIds)) {
