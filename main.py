@@ -14,9 +14,8 @@ import importlib
 import subprocess
 import sys
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
-import resumable_download as rd
-from download_queue import DownloadQueue, DownloadTracker
+from fastapi.responses import FileResponse
+from cloud_download import create_router as create_cloud_download_router
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 import yt_dlp
@@ -36,9 +35,7 @@ ADMIN_USER = os.getenv("ADMIN_USER", "admin")
 ADMIN_PASS = os.getenv("ADMIN_PASS", "admin1234")
 # 續傳連結簽名密鑰：未設定時退用管理員密碼；正式使用建議在 .env 設定隨機長字串
 DOWNLOAD_TOKEN_SECRET = os.getenv("DOWNLOAD_TOKEN_SECRET") or ADMIN_PASS
-# 下載佇列與已下載狀態存伺服器 DB（downloads 掛載目錄），重開網頁不消失
-download_queue = DownloadQueue(DB_PATH)
-download_tracker = DownloadTracker(DB_PATH)
+# 雲端下載模組註冊在 get_current_user/get_user_dir 定義之後（見下方）
 
 # --- 多使用者（依會員帳號完全隔離）狀態 ---
 sessions = {}  # username -> {"tasks", "task_opts", "error_logs", "success_logs", "is_paused"}
@@ -161,6 +158,17 @@ def get_user_dir(username: str) -> str:
     os.makedirs(path, exist_ok=True)
     return path
 
+# --- 雲端空間下載模組（cloud_download/，續傳+佇列+已下載標示） ---
+_cloud_router, download_queue, download_tracker = create_cloud_download_router(
+    db_path=DB_PATH,
+    get_current_user=get_current_user,
+    get_user_dir=get_user_dir,
+    secret=DOWNLOAD_TOKEN_SECRET,
+    skip_files=SKIP_FILES,
+)
+app.include_router(_cloud_router)
+
+
 def get_user_cookie_path(username: str) -> str:
     return os.path.join(get_user_dir(username), "cookies.txt")
 
@@ -239,7 +247,7 @@ class BatchRequest(BaseModel):
     custom_title: str = ""
     custom_album: str = ""
     meta_fields: list[str] = ["title", "artist", "album"]
-    output_template: str = "%(title).120B [%(id)s].%(ext)s"
+    output_template: str = "%(title).120B.%(ext)s"  # 不加 [影片ID] 尾綴
 
 class DeleteTasksRequest(BaseModel):
     ids: list[str]
@@ -844,223 +852,6 @@ async def reset_all_session(request: Request):
     sess["success_logs"].clear()
     sess["is_paused"] = False
     return {"ok": True}
-
-# --- 已下載檔案 API（依會員帳號隔離目錄） ---
-@app.get("/api/files")
-async def list_downloaded_files(request: Request):
-    user_dir = get_user_dir(get_current_user(request))
-    items = []
-    for name in os.listdir(user_dir):
-        if name in SKIP_FILES or name.endswith(".part") or name.endswith(".ytdl"):
-            continue
-        full_path = os.path.join(user_dir, name)
-        if not os.path.isfile(full_path):
-            continue
-        stat = os.stat(full_path)
-        track = download_tracker.status_for(
-            get_current_user(request), name, rd.make_etag(stat), stat.st_size)
-        items.append({
-            "name": name,
-            "size": stat.st_size,
-            "mtime": stat.st_mtime,
-            "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(stat.st_mtime)),
-            "download_status": track["status"],
-            "download_percent": track["percent"],
-            "downloaded_at": (time.strftime("%Y-%m-%d %H:%M", time.localtime(track["completed_at"]))
-                              if track["completed_at"] else None),
-        })
-    items.sort(key=lambda x: x["mtime"], reverse=True)
-    return items
-
-
-@app.post("/api/files/upload")
-async def upload_cloud_file(request: Request, file: UploadFile = File(...)):
-    user_dir = get_user_dir(get_current_user(request))
-    safe_name = os.path.basename(file.filename or "")
-    if not safe_name or safe_name in SKIP_FILES:
-        raise HTTPException(status_code=400, detail="檔名無效或為保留檔名")
-    full_path = os.path.join(user_dir, safe_name)
-    content = await file.read()
-    with open(full_path, "wb") as f:
-        f.write(content)
-    return {"ok": True, "name": safe_name, "size": len(content)}
-
-@app.get("/api/files/summary")
-async def cloud_storage_summary(request: Request):
-    user_dir = get_user_dir(get_current_user(request))
-    total_size = 0
-    count = 0
-    for name in os.listdir(user_dir):
-        if name in SKIP_FILES or name.endswith(".part") or name.endswith(".ytdl"):
-            continue
-        full_path = os.path.join(user_dir, name)
-        if os.path.isfile(full_path):
-            total_size += os.path.getsize(full_path)
-            count += 1
-    return {"count": count, "total_size": total_size}
-
-def _resolve_download_user(filename: str, request: Request) -> str:
-    """下載身分：登入 cookie，或限時簽名連結 token（給外部下載器免登入續傳）。"""
-    token = request.query_params.get("token")
-    if token:
-        verified = rd.verify_download_token(DOWNLOAD_TOKEN_SECRET, token)
-        if verified and verified[1] == os.path.basename(filename):
-            return verified[0]
-        raise HTTPException(status_code=403, detail="續傳連結無效或已過期，請回雲端空間重新複製")
-    return get_current_user(request)
-
-
-@app.api_route("/api/files/download/{filename:path}", methods=["GET", "HEAD"])
-async def download_file(filename: str, request: Request):
-    """可續傳下載：明確支援 Range（206）/ If-Range / HEAD / 416，
-    並記錄已送區間供「已下載」標示與佇列進度使用。"""
-    username = _resolve_download_user(filename, request)
-    user_dir = get_user_dir(username)
-    safe_name = os.path.basename(filename)
-    if not safe_name or safe_name in SKIP_FILES:
-        raise HTTPException(status_code=404, detail="檔案不存在")
-    full_path = os.path.join(user_dir, safe_name)
-    if not os.path.isfile(full_path):
-        raise HTTPException(status_code=404, detail="檔案不存在")
-    stat = os.stat(full_path)
-    etag = rd.make_etag(stat)
-    range_header = request.headers.get("range")
-    if range_header and not rd.if_range_allows(request.headers.get("if-range"), stat):
-        range_header = None  # 檔案已換版：整檔重下，不接壞檔
-    try:
-        byte_range = rd.parse_range(range_header, stat.st_size)
-    except rd.RangeNotSatisfiable:
-        return Response(status_code=416, headers={
-            "Content-Range": f"bytes */{stat.st_size}",
-            "Accept-Ranges": "bytes",
-        })
-    start, end = byte_range if byte_range else (0, stat.st_size - 1)
-    headers = rd.download_headers(safe_name, stat, byte_range)
-    status_code = 206 if byte_range else 200
-    if request.method == "HEAD" or stat.st_size == 0:
-        return Response(status_code=status_code, headers=headers)
-
-    def body():
-        sent_end = start - 1
-        try:
-            for chunk in rd.iter_file_range(full_path, start, end):
-                sent_end += len(chunk)
-                yield chunk
-        finally:
-            # 只記錄真的送出去的段落；中斷就停在實際百分比
-            if sent_end >= start:
-                track = download_tracker.record(
-                    username, safe_name, etag, stat.st_size, start, sent_end)
-                if track["status"] == "downloaded":
-                    download_queue.set_status(username, safe_name, "done", 100)
-                else:
-                    download_queue.set_status(
-                        username, safe_name, "waiting", track["percent"])
-
-    download_queue.set_status(username, safe_name, "downloading")
-    return StreamingResponse(body(), status_code=status_code, headers=headers)
-
-
-@app.get("/api/files/download-link/{filename:path}")
-async def download_link(filename: str, request: Request):
-    """產生限時簽名續傳連結：貼到 IDM/ADM/Documents 免登入即可續傳。"""
-    username = get_current_user(request)
-    safe_name = os.path.basename(filename)
-    full_path = os.path.join(get_user_dir(username), safe_name)
-    if not safe_name or safe_name in SKIP_FILES or not os.path.isfile(full_path):
-        raise HTTPException(status_code=404, detail="檔案不存在")
-    from urllib.parse import quote as _quote
-    token = rd.sign_download_token(DOWNLOAD_TOKEN_SECRET, username, safe_name)
-    url = f"{str(request.base_url).rstrip('/')}/api/files/download/{_quote(safe_name)}?token={token}"
-    return {"ok": True, "url": url, "expires_in_days": 7}
-
-
-class DownloadQueueRequest(BaseModel):
-    filenames: list[str] = []
-
-
-class DownloadQueueItemRequest(BaseModel):
-    filename: str
-
-
-@app.get("/api/download-queue")
-async def get_download_queue(request: Request):
-    return download_queue.list(get_current_user(request))
-
-
-@app.post("/api/download-queue")
-async def add_download_queue(payload: DownloadQueueRequest, request: Request):
-    username = get_current_user(request)
-    user_dir = get_user_dir(username)
-    names = []
-    for name in payload.filenames:
-        safe = os.path.basename(name)
-        if safe and safe not in SKIP_FILES and os.path.isfile(os.path.join(user_dir, safe)):
-            names.append(safe)
-    return download_queue.add(username, names)
-
-
-@app.post("/api/download-queue/remove")
-async def remove_download_queue(payload: DownloadQueueItemRequest, request: Request):
-    username = get_current_user(request)
-    download_queue.remove(username, os.path.basename(payload.filename))
-    return download_queue.list(username)
-
-
-@app.post("/api/download-queue/pause")
-async def pause_download_queue(payload: DownloadQueueItemRequest, request: Request):
-    username = get_current_user(request)
-    download_queue.set_status(username, os.path.basename(payload.filename), "paused")
-    return download_queue.list(username)
-
-
-@app.post("/api/download-queue/resume")
-async def resume_download_queue(payload: DownloadQueueItemRequest, request: Request):
-    username = get_current_user(request)
-    download_queue.set_status(username, os.path.basename(payload.filename), "waiting")
-    return download_queue.list(username)
-
-
-@app.post("/api/download-queue/clear-done")
-async def clear_done_download_queue(request: Request):
-    username = get_current_user(request)
-    download_queue.clear_done(username)
-    return download_queue.list(username)
-
-
-@app.post("/api/files/mark-downloaded/{filename:path}")
-async def mark_downloaded(filename: str, request: Request):
-    username = get_current_user(request)
-    safe_name = os.path.basename(filename)
-    full_path = os.path.join(get_user_dir(username), safe_name)
-    if not os.path.isfile(full_path):
-        raise HTTPException(status_code=404, detail="檔案不存在")
-    stat = os.stat(full_path)
-    download_tracker.mark_downloaded(username, safe_name, rd.make_etag(stat), stat.st_size)
-    download_queue.set_status(username, safe_name, "done", 100)
-    return {"ok": True}
-
-
-@app.post("/api/files/reset-download/{filename:path}")
-async def reset_download(filename: str, request: Request):
-    username = get_current_user(request)
-    safe_name = os.path.basename(filename)
-    download_tracker.reset(username, safe_name)
-    download_queue.remove(username, safe_name)
-    return {"ok": True}
-
-@app.post("/api/files/delete/{filename:path}")
-async def delete_downloaded_file(filename: str, request: Request):
-    user_dir = get_user_dir(get_current_user(request))
-    safe_name = os.path.basename(filename)
-    if not safe_name or safe_name in SKIP_FILES:
-        raise HTTPException(status_code=404, detail="檔案不存在")
-    full_path = os.path.join(user_dir, safe_name)
-    if os.path.isfile(full_path):
-        os.remove(full_path)
-        return {"ok": True}
-    raise HTTPException(status_code=404, detail="檔案不存在")
-
 
 # --- 管理員 API ---
 @app.get("/api/admin/users")

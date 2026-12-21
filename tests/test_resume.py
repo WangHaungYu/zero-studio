@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import resumable_download as rd
+from cloud_download import resumable as rd
 
 WORK = "/tmp/zs-resume-test"
 os.makedirs(WORK, exist_ok=True)

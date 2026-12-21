@@ -1,4 +1,4 @@
-# zero-studio v30 (雲端空間續傳下載＋下載佇列＋已下載標示)
+# zero-studio v31 (雲端下載模組化＋續傳＋佇列＋已下載標示)
 
 ## 預設管理員帳號
 - 帳號：`admin`（可透過環境變數 `ADMIN_USER` 修改）
@@ -12,10 +12,32 @@ docker compose build && docker compose up -d --force-recreate
 ```
 downloads 是 bind mount（./downloads:/downloads），重建容器不會清掉檔案與佇列/下載狀態。
 
+## 模組階層（改哪裡只動哪個模組）
+```
+cloud_download/            上層：雲端空間檔案與下載（後端）
+  resumable.py             子模組：Range 續傳規則、ETag、簽名連結
+  queue_store.py           子模組：下載佇列保存（SQLite）
+  tracker.py               子模組：已下載判定（送出區間覆蓋率）
+  routes.py                子模組：HTTP 端點組裝
+  filename.py              子模組：檔名清理（拿掉 [影片ID] 尾綴）
+static/js/
+  polling-guard.js         子模組：輪詢不重繪守衛（選取文字不被洗掉）
+  cloud-download/          上層：雲端下載（前端）
+    files-list.js          子模組：檔案清單、已下載標示、勾選篩選
+    download-queue.js      子模組：佇列面板與依序下載
+main.py / static/index.html 只做註冊與載入（載入順序寫在 index.html），
+不寫下載邏輯。模組存在與邊界由 tests/test_modules.py 檢查。
+```
+
+## v31 更新內容
+- **模組化**：雲端下載拆成上層模組 `cloud_download/`（後端）與 `static/js/cloud-download/`（前端），子模組各一檔，階層見上；main.py/index.html 只註冊與載入。
+- **檔名不加 [影片ID]**：新下載範本改 `%(title)s.%(ext)s`；既有檔案可在雲端空間按「清除檔名 [ID]」批次改名（先預覽數量、撞名加 (2) 不覆蓋、同步佇列與已下載紀錄，不會自動改）。
+- **輪詢不洗選取**：資料沒變不重繪、選取文字時不重繪，輪詢改 2 秒，文字可以正常選取複製。
+
 ## v30 更新內容
-- **雲端空間可續傳下載**：下載端點明確支援 Range（206）/If-Range/HEAD/416，中斷從斷點接續；獨立模組 `resumable_download.py`。
+- **雲端空間可續傳下載**：下載端點明確支援 Range（206）/If-Range/HEAD/416，中斷從斷點接續；模組 `cloud_download/resumable.py`。
 - **複製續傳連結**：限時 7 天簽名連結，貼到 IDM/ADM/Documents 免登入即可續傳；密鑰見 `.env.example` 的 `DOWNLOAD_TOKEN_SECRET`。
-- **下載佇列**：勾選多檔（可全選未下載）加入佇列依序下載；佇列存伺服器 SQLite，重開網頁/換裝置不消失，中斷自動回等待保留百分比。獨立模組 `download_queue.py`。
+- **下載佇列**：勾選多檔（可全選未下載）加入佇列依序下載；佇列存伺服器 SQLite，重開網頁/換裝置不消失，中斷自動回等待保留百分比。模組 `cloud_download/queue_store.py`。
 - **已下載標示**：清單標未下載/下載中%/已下載+完成時間，可篩選；伺服器以送出區間覆蓋率判定，檔案換版自動重置，可手動標記/清除。
 - 驗證：`tests/test_resume.py` 以 curl 中斷續傳實測 sha256 一致。
 

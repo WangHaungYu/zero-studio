@@ -9,7 +9,8 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir fastapi uvicorn "yt-dlp[default]" pydantic python-multipart
 
-COPY main.py resumable_download.py download_queue.py ./
+COPY main.py ./
+COPY cloud_download ./cloud_download
 COPY static ./static
 
 EXPOSE 8080

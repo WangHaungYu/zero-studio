@@ -1,5 +1,8 @@
-const CACHE_NAME = "ytdlp-lan-studio-v30-1";
-const ASSETS = ["/", "/manifest.json", "/icon.svg"];
+const CACHE_NAME = "ytdlp-lan-studio-v31";
+const ASSETS = ["/", "/manifest.json", "/icon.svg",
+  "/js/polling-guard.js",
+  "/js/cloud-download/files-list.js",
+  "/js/cloud-download/download-queue.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
