@@ -6,8 +6,10 @@
 let cachedFiles = [];
 let cloudFilter = "all";
 const selectedCloudFiles = new Set();
+let cloudRenderLimit = 100;  // 一次只畫 100 列，上萬檔全畫會轉圈圈
+let fetchFilesInFlight = false;
 
-function setCloudFilter(f) { cloudFilter = f; renderFilesList(); }
+function setCloudFilter(f) { cloudFilter = f; cloudRenderLimit = 100; renderFilesList(); }
 
 function downloadStatusBadge(f) {
   if (f.download_status === "downloaded")
@@ -84,8 +86,16 @@ function renderFilesList() {
     filtered = filtered.filter(f => f.download_status === "downloaded");
   if (cloudFilter === "not_downloaded")
     filtered = filtered.filter(f => f.download_status !== "downloaded");
+  const total = filtered.length;
+  const visible = filtered.slice(0, cloudRenderLimit);
+  const more = document.getElementById("cloudMoreRow");
+  if (more) {
+    more.style.display = total > visible.length ? "flex" : "none";
+    const label = document.getElementById("cloudMoreLabel");
+    if (label) label.textContent = `顯示 ${formatCount(visible.length)} / ${formatCount(total)} 筆`;
+  }
   // 固定點更新：列只建一次，之後只改有變的那列的標示/百分比
-  updateKeyedList(document.getElementById("filesList"), filtered, {
+  updateKeyedList(document.getElementById("filesList"), visible, {
     key: f => f.name,
     create: createFileRow,
     update: updateFileRow,
@@ -117,7 +127,14 @@ async function resetDownloadMark(enc) {
   fetchFiles(); fetchDownloadQueue();
 }
 
+function showMoreCloudFiles() {
+  cloudRenderLimit += 200;
+  renderFilesList();
+}
+
 async function fetchFiles() {
+  if (fetchFilesInFlight) return;  // 上一輪還沒回來不疊加請求
+  fetchFilesInFlight = true;
   try {
     const res = await apiFetch("/api/files");
     if (!res.ok) return;
@@ -133,7 +150,9 @@ async function fetchFiles() {
     const ku = document.getElementById("kpiUsage"); if (ku) ku.textContent = formatBytes(totalSize);
     renderFilesList();
     fetchDownloadQueue();
-  } catch (e) {}
+  } catch (e) {} finally {
+    fetchFilesInFlight = false;
+  }
 }
 
 async function uploadToCloud() {

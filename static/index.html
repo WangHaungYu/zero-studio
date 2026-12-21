@@ -273,7 +273,7 @@
         <button class="btn-secondary btn-sm" id="btnUpdateYtdlp" onclick="updateYtdlpNow()">更新 yt-dlp</button>
         <button class="btn-danger btn-sm" onclick="resetAllSession()">免重開重來</button>
         <button class="btn-secondary btn-sm" onclick="logout()">登出</button>
-        <span class="badge">RWD PWA v32</span>
+        <span class="badge">RWD PWA v33</span>
       </div>
     </header>
 
@@ -512,7 +512,7 @@
         </div>
 
         <div style="margin-bottom:12px;">
-          <input type="text" id="cloudSearch" placeholder="搜尋檔名..." oninput="renderFilesList()" />
+          <input type="text" id="cloudSearch" placeholder="搜尋檔名..." oninput="cloudRenderLimit = 100; renderFilesList()" />
         </div>
 
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; align-items:center;">
@@ -537,6 +537,10 @@
 
         <div id="filesList" class="scroll-list" style="max-height:560px;">
           <p style="color:var(--muted); font-size:0.9rem;">目前沒有檔案</p>
+        </div>
+        <div id="cloudMoreRow" style="display:none; gap:8px; align-items:center; margin-top:8px;">
+          <span id="cloudMoreLabel" style="font-size:0.8rem; color:var(--muted);"></span>
+          <button class="btn-secondary btn-sm" onclick="showMoreCloudFiles()">顯示更多</button>
         </div>
       </section>
     </div>

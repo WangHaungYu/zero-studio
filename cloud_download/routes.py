@@ -42,17 +42,25 @@ def create_router(*, db_path, get_current_user, get_user_dir, secret, skip_files
     # --- 已下載檔案 API（依會員帳號隔離目錄） ---
     @router.get("/api/files")
     async def list_downloaded_files(request: Request):
-        user_dir = get_user_dir(get_current_user(request))
+        username = get_current_user(request)
+        user_dir = get_user_dir(username)
+        entries = []
+        with os.scandir(user_dir) as it:
+            for entry in it:
+                name = entry.name
+                if name in skip_files or name.endswith(".part") or name.endswith(".ytdl"):
+                    continue
+                if not entry.is_file():
+                    continue
+                entries.append((name, entry.stat()))
+        # 已下載狀態一次查全部，不逐檔開 DB（上萬檔會拖到轉圈圈）
+        tracks = download_tracker.status_for_many(
+            username,
+            [(name, resumable.make_etag(stat), stat.st_size) for name, stat in entries],
+        )
         items = []
-        for name in os.listdir(user_dir):
-            if name in skip_files or name.endswith(".part") or name.endswith(".ytdl"):
-                continue
-            full_path = os.path.join(user_dir, name)
-            if not os.path.isfile(full_path):
-                continue
-            stat = os.stat(full_path)
-            track = download_tracker.status_for(
-                get_current_user(request), name, resumable.make_etag(stat), stat.st_size)
+        for name, stat in entries:
+            track = tracks[name]
             items.append({
                 "name": name,
                 "size": stat.st_size,
@@ -65,7 +73,6 @@ def create_router(*, db_path, get_current_user, get_user_dir, secret, skip_files
             })
         items.sort(key=lambda x: x["mtime"], reverse=True)
         return items
-
 
     @router.post("/api/files/upload")
     async def upload_cloud_file(request: Request, file: UploadFile = File(...)):

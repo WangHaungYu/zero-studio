@@ -1,4 +1,4 @@
-const CACHE_NAME = "ytdlp-lan-studio-v32";
+const CACHE_NAME = "ytdlp-lan-studio-v33";
 const ASSETS = ["/", "/manifest.json", "/icon.svg",
   "/js/polling-guard.js",
   "/js/dom-list.js",

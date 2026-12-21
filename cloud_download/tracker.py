@@ -114,3 +114,28 @@ class DownloadTracker:
                 "WHERE username=? AND filename=?",
                 (new, time.time(), username, old),
             )
+
+    def status_for_many(self, username: str, files: list[tuple[str, str, int]]) -> dict:
+        """一次查全部檔案的已下載狀態（files=[(name, etag, size)]）。
+
+        雲端空間有上萬檔時，逐檔開 DB 連線查詢會把伺服器拖到轉圈圈；
+        這裡只開一次連線、查一次，記憶體裡對照。
+        """
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT filename, etag, size, intervals, completed_at "
+                "FROM download_tracking WHERE username=?",
+                (username,),
+            ).fetchall()
+        by_name = {r["filename"]: r for r in rows}
+        result = {}
+        for name, etag, size in files:
+            row = by_name.get(name)
+            if row is None or row["etag"] != etag or row["size"] != size:
+                result[name] = {"status": "not_downloaded", "percent": 0.0,
+                                "completed_at": None}
+                continue
+            cov = RangeCoverage(size, [tuple(x) for x in _json.loads(row["intervals"])])
+            result[name] = {"status": cov.status(), "percent": cov.percent,
+                            "completed_at": row["completed_at"]}
+        return result
