@@ -302,8 +302,8 @@ def add_success_log(username: str, task_id: str, title: str, url: str, message: 
         "message": msg,
         "time": time.strftime("%Y-%m-%d %H:%M:%S"),
     })
-    if len(sess["success_logs"]) > 200:
-        del sess["success_logs"][200:]
+    if len(sess["success_logs"]) > 999999:  # 上限 99萬9999（原 200 太少）
+        del sess["success_logs"][999999:]
 
 def add_error_log(username: str, task_id: str, title: str, url: str, message: str):
     sess = get_user_state(username)
@@ -318,8 +318,8 @@ def add_error_log(username: str, task_id: str, title: str, url: str, message: st
         "error": msg,
         "time": time.strftime("%Y-%m-%d %H:%M:%S"),
     })
-    if len(sess["error_logs"]) > 200:
-        del sess["error_logs"][200:]
+    if len(sess["error_logs"]) > 999999:  # 上限 99萬9999（原 200 太少）
+        del sess["error_logs"][999999:]
 
 class YtdlpLogger:
     def __init__(self, username: str, task_id: str, url: str):

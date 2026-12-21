@@ -29,6 +29,8 @@ for rel in [
     "cloud_download/routes.py",
     "cloud_download/filename.py",
     "static/js/polling-guard.js",
+    "static/js/dom-list.js",
+    "static/js/task-lists.js",
     "static/js/cloud-download/files-list.js",
     "static/js/cloud-download/download-queue.js",
 ]:
@@ -51,19 +53,21 @@ for kw in ['"/api/files/download', '"/api/download-queue', "parse_range",
 # 邊界：index.html 只載入，不寫雲端下載邏輯
 index = read("static/index.html")
 for kw in ["function renderFilesList", "function processDownloadQueue",
-           "function shouldRender", "cachedQueue"]:
+           "function shouldRender", "cachedQueue", "function fetchTasks"]:
     check(f"index.html 不含雲端邏輯 {kw}", kw not in index)
 
 # 載入順序：polling-guard -> files-list -> download-queue -> 核心 inline
 order = [index.index("/js/polling-guard.js"),
+         index.index("/js/dom-list.js"),
          index.index("/js/cloud-download/files-list.js"),
          index.index("/js/cloud-download/download-queue.js"),
+         index.index("/js/task-lists.js"),
          index.index("let authMode")]
 check("前端模組載入順序正確", order == sorted(order))
 
 # sw.js 預快取含全部前端模組
 sw = read("static/sw.js")
-for rel in ["/js/polling-guard.js", "/js/cloud-download/files-list.js",
+for rel in ["/js/polling-guard.js", "/js/dom-list.js", "/js/task-lists.js", "/js/cloud-download/files-list.js",
             "/js/cloud-download/download-queue.js"]:
     check(f"sw.js 預快取 {rel}", rel in sw)
 

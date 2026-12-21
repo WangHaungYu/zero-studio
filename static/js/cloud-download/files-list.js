@@ -2,7 +2,7 @@
 // 管：清單渲染、已下載標示、勾選、篩選、續傳連結複製、手動標記、
 //     清單讀取/上傳/刪除。佇列在同層 download-queue.js。
 // 依賴全域：apiFetch、escapeHtml、formatBytes（index.html 核心腳本）、
-//     shouldRender（js/polling-guard.js）、fetchDownloadQueue（download-queue.js）。
+//     updateKeyedList（js/dom-list.js）、fetchDownloadQueue（download-queue.js）。
 let cachedFiles = [];
 let cloudFilter = "all";
 const selectedCloudFiles = new Set();
@@ -20,7 +20,7 @@ function downloadStatusBadge(f) {
 function toggleCloudSelect(name, checked) {
   if (checked) selectedCloudFiles.add(name); else selectedCloudFiles.delete(name);
   document.getElementById("cloudSelectedCount").textContent =
-    selectedCloudFiles.size ? `已選 ${selectedCloudFiles.size} 個` : "";
+    selectedCloudFiles.size ? `已選 ${formatCount(selectedCloudFiles.size)} 個` : "";
 }
 
 function selectUndownloaded() {
@@ -28,7 +28,53 @@ function selectUndownloaded() {
     .forEach(f => selectedCloudFiles.add(f.name));
   renderFilesList();
   document.getElementById("cloudSelectedCount").textContent =
-    selectedCloudFiles.size ? `已選 ${selectedCloudFiles.size} 個` : "";
+    selectedCloudFiles.size ? `已選 ${formatCount(selectedCloudFiles.size)} 個` : "";
+}
+
+function createFileRow(f) {
+  const enc = encodeURIComponent(f.name);
+  const el = document.createElement("div");
+  el.className = "task";
+  el.style.alignItems = "center";
+  el.innerHTML = `
+    <input type="checkbox" data-role="check" style="flex-shrink:0;" />
+    <div class="task-body">
+      <div class="task-top">
+        <span class="task-title">${escapeHtml(f.name)}</span>
+        <span data-role="size" style="font-size:0.8rem; color:var(--muted); white-space:nowrap;"></span>
+      </div>
+      <div class="task-meta"><span data-role="time"></span> <span data-role="badge"></span></div>
+    </div>
+    <div style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
+      <a href="/api/files/download/${enc}" download style="text-decoration:none;">
+        <button class="btn-primary btn-sm" type="button">下載</button>
+      </a>
+      <button class="btn-secondary btn-sm" type="button" data-role="link">複製續傳連結</button>
+      <button class="btn-secondary btn-sm" type="button" data-role="mark"></button>
+      <button class="btn-danger btn-sm" type="button" data-role="del">刪除</button>
+    </div>`;
+  el.querySelector('[data-role="check"]').addEventListener("change", e =>
+    toggleCloudSelect(f.name, e.target.checked));
+  el.querySelector('[data-role="link"]').addEventListener("click", () => copyResumeLink(enc));
+  el.querySelector('[data-role="del"]').addEventListener("click", () => deleteFile(enc, f.name));
+  return el;
+}
+
+function updateFileRow(el, f) {
+  // 只更新固定點：大小、時間、已下載標示、勾選、標記按鈕文字
+  el.querySelector('[data-role="size"]').textContent = formatBytes(f.size);
+  el.querySelector('[data-role="time"]').textContent = `更新時間: ${f.time}`;
+  el.querySelector('[data-role="badge"]').innerHTML = downloadStatusBadge(f);
+  el.querySelector('[data-role="check"]').checked = selectedCloudFiles.has(f.name);
+  const mark = el.querySelector('[data-role="mark"]');
+  const enc = encodeURIComponent(f.name);
+  if (f.download_status === "downloaded") {
+    mark.textContent = "清除已下載標示";
+    mark.onclick = () => resetDownloadMark(enc);
+  } else {
+    mark.textContent = "標記已下載";
+    mark.onclick = () => markDownloaded(enc);
+  }
 }
 
 function renderFilesList() {
@@ -38,37 +84,15 @@ function renderFilesList() {
     filtered = filtered.filter(f => f.download_status === "downloaded");
   if (cloudFilter === "not_downloaded")
     filtered = filtered.filter(f => f.download_status !== "downloaded");
-  const box = document.getElementById("filesList");
-  if (!filtered.length) {
-    box.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">${q || cloudFilter !== "all" ? "沒有符合的檔案" : "目前沒有檔案"}</p>`;
-    return;
-  }
-  box.innerHTML = filtered.map(f => {
-    const enc = encodeURIComponent(f.name);
-    const checked = selectedCloudFiles.has(f.name) ? "checked" : "";
-    return `
-      <div class="task" style="align-items:center;">
-        <input type="checkbox" ${checked} onchange="toggleCloudSelect(decodeURIComponent('${enc}'), this.checked)" style="flex-shrink:0;" />
-        <div class="task-body">
-          <div class="task-top">
-            <span class="task-title">${escapeHtml(f.name)}</span>
-            <span style="font-size:0.8rem; color:var(--muted); white-space:nowrap;">${formatBytes(f.size)}</span>
-          </div>
-          <div class="task-meta"><span>更新時間: ${escapeHtml(f.time)}</span> ${downloadStatusBadge(f)}</div>
-        </div>
-        <div style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
-          <a href="/api/files/download/${enc}" download style="text-decoration:none;">
-            <button class="btn-primary btn-sm" type="button">下載</button>
-          </a>
-          <button class="btn-secondary btn-sm" type="button" onclick="copyResumeLink('${enc}')">複製續傳連結</button>
-          ${f.download_status === "downloaded"
-            ? `<button class="btn-secondary btn-sm" type="button" onclick="resetDownloadMark('${enc}')">清除已下載標示</button>`
-            : `<button class="btn-secondary btn-sm" type="button" onclick="markDownloaded('${enc}')">標記已下載</button>`}
-          <button class="btn-danger btn-sm" type="button" onclick="deleteFile('${enc}', '${escapeHtml(f.name).replace(/'/g, "\\'")}')">刪除</button>
-        </div>
-      </div>
-    `;
-  }).join("");
+  // 固定點更新：列只建一次，之後只改有變的那列的標示/百分比
+  updateKeyedList(document.getElementById("filesList"), filtered, {
+    key: f => f.name,
+    create: createFileRow,
+    update: updateFileRow,
+    signature: f => JSON.stringify([f.size, f.time, f.download_status,
+      f.download_percent, f.downloaded_at, selectedCloudFiles.has(f.name)]),
+    emptyHtml: `<p style="color:var(--muted); font-size:0.9rem;">${q || cloudFilter !== "all" ? "沒有符合的檔案" : "目前沒有檔案"}</p>`,
+  });
 }
 
 async function copyResumeLink(enc) {
@@ -100,14 +124,14 @@ async function fetchFiles() {
     const data = await res.json();
     cachedFiles = data;
     const totalSize = data.reduce((sum, f) => sum + (f.size || 0), 0);
-    document.getElementById("fileCount").textContent = `(${data.length} 筆)`;
+    document.getElementById("fileCount").textContent = `(${formatCount(data.length)} 筆)`;
     const badge = document.getElementById("navFileBadge");
-    if (badge) badge.textContent = `(${data.length})`;
+    if (badge) badge.textContent = `(${formatCount(data.length)})`;
     const usage = document.getElementById("cloudUsage");
     if (usage) usage.textContent = `已使用：${formatBytes(totalSize)}`;
-    const kf = document.getElementById("kpiFiles"); if (kf) kf.textContent = data.length;
+    const kf = document.getElementById("kpiFiles"); if (kf) kf.textContent = formatCount(data.length);
     const ku = document.getElementById("kpiUsage"); if (ku) ku.textContent = formatBytes(totalSize);
-    if (shouldRender("files", data)) renderFilesList();
+    renderFilesList();
     fetchDownloadQueue();
   } catch (e) {}
 }

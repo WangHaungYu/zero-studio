@@ -1,4 +1,4 @@
-# zero-studio v31 (雲端下載模組化＋續傳＋佇列＋已下載標示)
+# zero-studio v32 (雲端下載模組化＋續傳＋佇列＋已下載標示)
 
 ## 預設管理員帳號
 - 帳號：`admin`（可透過環境變數 `ADMIN_USER` 修改）
@@ -22,12 +22,17 @@ cloud_download/            上層：雲端空間檔案與下載（後端）
   filename.py              子模組：檔名清理（拿掉 [影片ID] 尾綴）
 static/js/
   polling-guard.js         子模組：輪詢不重繪守衛（選取文字不被洗掉）
+  dom-list.js              子模組：固定點清單更新（列只建一次，只改有變的點）
+  task-lists.js            子模組：任務/成功/錯誤清單（固定點更新）
   cloud-download/          上層：雲端下載（前端）
     files-list.js          子模組：檔案清單、已下載標示、勾選篩選
     download-queue.js      子模組：佇列面板與依序下載
 main.py / static/index.html 只做註冊與載入（載入順序寫在 index.html），
 不寫下載邏輯。模組存在與邊界由 tests/test_modules.py 檢查。
 ```
+
+## v32 更新內容
+- **只重新載入固定點**：檔案清單、下載佇列、任務、成功/錯誤清單的列只建立一次，輪詢只更新有變的那列的狀態文字、百分比、進度條，不整份重建；選取、勾選、捲動都不被洗掉。
 
 ## v31 更新內容
 - **模組化**：雲端下載拆成上層模組 `cloud_download/`（後端）與 `static/js/cloud-download/`（前端），子模組各一檔，階層見上；main.py/index.html 只註冊與載入。

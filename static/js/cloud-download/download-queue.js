@@ -13,7 +13,7 @@ async function fetchDownloadQueue() {
     const res = await apiFetch("/api/download-queue");
     if (!res.ok) return;
     cachedQueue = await res.json();
-    if (shouldRender("downloadQueue", cachedQueue)) renderDownloadQueue();
+    renderDownloadQueue();
   } catch (e) {}
 }
 
@@ -24,28 +24,51 @@ function queueStatusText(item) {
   return (map[item.status] || item.status) + pct;
 }
 
+function createQueueRow(item) {
+  const el = document.createElement("div");
+  el.className = "task";
+  el.style.alignItems = "center";
+  el.innerHTML = `
+    <div class="task-body">
+      <div class="task-top"><span class="task-title">${escapeHtml(item.filename)}</span></div>
+      <div class="task-meta"><span data-role="status"></span></div>
+    </div>
+    <div style="display:flex; gap:6px; flex-shrink:0;">
+      <button class="btn-secondary btn-sm" data-role="toggle"></button>
+      <button class="btn-danger btn-sm" data-role="remove">移除</button>
+    </div>`;
+  const enc = encodeURIComponent(item.filename);
+  el.querySelector('[data-role="remove"]').addEventListener("click",
+    () => queueAction("remove", enc));
+  return el;
+}
+
+function updateQueueRow(el, item) {
+  el.querySelector('[data-role="status"]').textContent = queueStatusText(item);
+  const toggle = el.querySelector('[data-role="toggle"]');
+  const enc = encodeURIComponent(item.filename);
+  if (item.status === "paused") {
+    toggle.style.display = ""; toggle.textContent = "繼續";
+    toggle.onclick = () => queueAction("resume", enc);
+  } else if (item.status === "waiting") {
+    toggle.style.display = ""; toggle.textContent = "暫停";
+    toggle.onclick = () => queueAction("pause", enc);
+  } else {
+    toggle.style.display = "none";
+  }
+}
+
 function renderDownloadQueue() {
   const panel = document.getElementById("downloadQueuePanel");
-  const box = document.getElementById("downloadQueueList");
   if (!cachedQueue.length) { panel.style.display = "none"; return; }
   panel.style.display = "block";
-  box.innerHTML = cachedQueue.map(item => {
-    const enc = encodeURIComponent(item.filename);
-    return `
-      <div class="task" style="align-items:center;">
-        <div class="task-body">
-          <div class="task-top"><span class="task-title">${escapeHtml(item.filename)}</span></div>
-          <div class="task-meta"><span>${queueStatusText(item)}</span></div>
-        </div>
-        <div style="display:flex; gap:6px; flex-shrink:0;">
-          ${item.status === "paused"
-            ? `<button class="btn-secondary btn-sm" onclick="queueAction('resume','${enc}')">繼續</button>`
-            : item.status === "waiting"
-            ? `<button class="btn-secondary btn-sm" onclick="queueAction('pause','${enc}')">暫停</button>` : ""}
-          <button class="btn-danger btn-sm" onclick="queueAction('remove','${enc}')">移除</button>
-        </div>
-      </div>`;
-  }).join("");
+  updateKeyedList(document.getElementById("downloadQueueList"), cachedQueue, {
+    key: i => i.filename,
+    create: createQueueRow,
+    update: updateQueueRow,
+    signature: i => JSON.stringify([i.status, i.percent]),
+    emptyHtml: "",
+  });
 }
 
 async function queueAction(action, enc) {
