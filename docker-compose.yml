@@ -10,3 +10,5 @@ services:
     environment:
       - ADMIN_USER=${ADMIN_USER:-admin}
       - ADMIN_PASS=${ADMIN_PASS:-admin1234}
+      # 續傳連結簽名密鑰：.env 設定隨機長字串，未設定退用 ADMIN_PASS
+      - DOWNLOAD_TOKEN_SECRET=${DOWNLOAD_TOKEN_SECRET:-}

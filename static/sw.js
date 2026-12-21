@@ -1,4 +1,4 @@
-const CACHE_NAME = "ytdlp-lan-studio-v29";
+const CACHE_NAME = "ytdlp-lan-studio-v30";
 const ASSETS = ["/", "/manifest.json", "/icon.svg"];
 
 self.addEventListener("install", (event) => {

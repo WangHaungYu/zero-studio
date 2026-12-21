@@ -273,7 +273,7 @@
         <button class="btn-secondary btn-sm" id="btnUpdateYtdlp" onclick="updateYtdlpNow()">更新 yt-dlp</button>
         <button class="btn-danger btn-sm" onclick="resetAllSession()">免重開重來</button>
         <button class="btn-secondary btn-sm" onclick="logout()">登出</button>
-        <span class="badge">RWD PWA v29</span>
+        <span class="badge">RWD PWA v30</span>
       </div>
     </header>
 
@@ -513,6 +513,25 @@
 
         <div style="margin-bottom:12px;">
           <input type="text" id="cloudSearch" placeholder="搜尋檔名..." oninput="renderFilesList()" />
+        </div>
+
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; align-items:center;">
+          <button class="btn-secondary btn-sm" onclick="setCloudFilter('all')">全部</button>
+          <button class="btn-secondary btn-sm" onclick="setCloudFilter('not_downloaded')">未下載</button>
+          <button class="btn-secondary btn-sm" onclick="setCloudFilter('downloaded')">已下載</button>
+          <button class="btn-secondary btn-sm" onclick="selectUndownloaded()">全選未下載</button>
+          <button class="btn-primary btn-sm" onclick="addSelectedToQueue()">加入下載佇列</button>
+          <span id="cloudSelectedCount" style="font-size:0.8rem; color:var(--muted);"></span>
+        </div>
+
+        <div id="downloadQueuePanel" style="margin-bottom:12px; display:none;">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">
+            <strong style="font-size:0.95rem;">下載佇列</strong>
+            <span style="font-size:0.8rem; color:var(--muted);">存在伺服器，重開網頁不會消失</span>
+            <button class="btn-primary btn-sm" id="btnProcessQueue" onclick="processDownloadQueue()">開始／繼續佇列</button>
+            <button class="btn-secondary btn-sm" onclick="clearDoneQueue()">清除已完成</button>
+          </div>
+          <div id="downloadQueueList" class="scroll-list" style="max-height:240px;"></div>
         </div>
 
         <div id="filesList" class="scroll-list" style="max-height:560px;">
@@ -1013,6 +1032,11 @@
     }
 
     let cachedFiles = [];
+    let cloudFilter = "all";
+    const selectedCloudFiles = new Set();
+    let cachedQueue = [];
+    let queueProcessing = false;
+    let queuePollTimer = null;
 
     function switchMainTab(tab) {
       const isStudio = tab === "studio";
@@ -1088,34 +1112,203 @@
       }
     }
 
+    function setCloudFilter(f) { cloudFilter = f; renderFilesList(); }
+
+    function downloadStatusBadge(f) {
+      if (f.download_status === "downloaded")
+        return `<span style="color:#2ecc71; font-size:0.8rem;">已下載${f.downloaded_at ? " " + escapeHtml(f.downloaded_at) : ""}</span>`;
+      if (f.download_status === "partial")
+        return `<span style="color:#f39c12; font-size:0.8rem;">下載中 ${f.download_percent}%（可續傳）</span>`;
+      return `<span style="color:var(--muted); font-size:0.8rem;">未下載</span>`;
+    }
+
+    function toggleCloudSelect(name, checked) {
+      if (checked) selectedCloudFiles.add(name); else selectedCloudFiles.delete(name);
+      document.getElementById("cloudSelectedCount").textContent =
+        selectedCloudFiles.size ? `已選 ${selectedCloudFiles.size} 個` : "";
+    }
+
+    function selectUndownloaded() {
+      cachedFiles.filter(f => f.download_status !== "downloaded")
+        .forEach(f => selectedCloudFiles.add(f.name));
+      renderFilesList();
+      document.getElementById("cloudSelectedCount").textContent =
+        selectedCloudFiles.size ? `已選 ${selectedCloudFiles.size} 個` : "";
+    }
+
     function renderFilesList() {
       const q = (document.getElementById("cloudSearch")?.value || "").trim().toLowerCase();
-      const filtered = q ? cachedFiles.filter(f => f.name.toLowerCase().includes(q)) : cachedFiles;
+      let filtered = q ? cachedFiles.filter(f => f.name.toLowerCase().includes(q)) : cachedFiles;
+      if (cloudFilter === "downloaded")
+        filtered = filtered.filter(f => f.download_status === "downloaded");
+      if (cloudFilter === "not_downloaded")
+        filtered = filtered.filter(f => f.download_status !== "downloaded");
       const box = document.getElementById("filesList");
       if (!filtered.length) {
-        box.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">${q ? "找不到符合的檔案" : "目前沒有檔案"}</p>`;
+        box.innerHTML = `<p style="color:var(--muted); font-size:0.9rem;">${q || cloudFilter !== "all" ? "沒有符合的檔案" : "目前沒有檔案"}</p>`;
         return;
       }
       box.innerHTML = filtered.map(f => {
         const enc = encodeURIComponent(f.name);
+        const checked = selectedCloudFiles.has(f.name) ? "checked" : "";
         return `
           <div class="task" style="align-items:center;">
+            <input type="checkbox" ${checked} onchange="toggleCloudSelect(decodeURIComponent('${enc}'), this.checked)" style="flex-shrink:0;" />
             <div class="task-body">
               <div class="task-top">
                 <span class="task-title">${escapeHtml(f.name)}</span>
                 <span style="font-size:0.8rem; color:var(--muted); white-space:nowrap;">${formatBytes(f.size)}</span>
               </div>
-              <div class="task-meta"><span>更新時間: ${escapeHtml(f.time)}</span></div>
+              <div class="task-meta"><span>更新時間: ${escapeHtml(f.time)}</span> ${downloadStatusBadge(f)}</div>
             </div>
-            <div style="display:flex; gap:6px; flex-shrink:0;">
+            <div style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
               <a href="/api/files/download/${enc}" download style="text-decoration:none;">
                 <button class="btn-primary btn-sm" type="button">下載</button>
               </a>
-              <button class="btn-danger btn-sm" type="button" onclick="deleteFile('${enc}', '${escapeHtml(f.name).replace(/'/g, "\'")}')">刪除</button>
+              <button class="btn-secondary btn-sm" type="button" onclick="copyResumeLink('${enc}')">複製續傳連結</button>
+              ${f.download_status === "downloaded"
+                ? `<button class="btn-secondary btn-sm" type="button" onclick="resetDownloadMark('${enc}')">清除已下載標示</button>`
+                : `<button class="btn-secondary btn-sm" type="button" onclick="markDownloaded('${enc}')">標記已下載</button>`}
+              <button class="btn-danger btn-sm" type="button" onclick="deleteFile('${enc}', '${escapeHtml(f.name).replace(/'/g, "\\'")}')">刪除</button>
             </div>
           </div>
         `;
       }).join("");
+    }
+
+    async function copyResumeLink(enc) {
+      const res = await apiFetch(`/api/files/download-link/${enc}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.url) return alert(data.detail || "產生連結失敗");
+      try {
+        await navigator.clipboard.writeText(data.url);
+        alert("續傳連結已複製（7 天有效），貼到下載器即可免登入續傳下載");
+      } catch (e) {
+        prompt("複製這個續傳連結（7 天有效）：", data.url);
+      }
+    }
+
+    async function markDownloaded(enc) {
+      await apiFetch(`/api/files/mark-downloaded/${enc}`, { method: "POST" });
+      fetchFiles();
+    }
+
+    async function resetDownloadMark(enc) {
+      await apiFetch(`/api/files/reset-download/${enc}`, { method: "POST" });
+      fetchFiles(); fetchDownloadQueue();
+    }
+
+    // --- 下載佇列：存伺服器，重開網頁讀回來繼續 ---
+    async function fetchDownloadQueue() {
+      try {
+        const res = await apiFetch("/api/download-queue");
+        if (!res.ok) return;
+        cachedQueue = await res.json();
+        renderDownloadQueue();
+      } catch (e) {}
+    }
+
+    function queueStatusText(item) {
+      const map = { waiting: "等待中", downloading: "下載中", done: "已完成",
+                    failed: "失敗", paused: "已暫停" };
+      const pct = item.percent ? ` ${item.percent}%` : "";
+      return (map[item.status] || item.status) + pct;
+    }
+
+    function renderDownloadQueue() {
+      const panel = document.getElementById("downloadQueuePanel");
+      const box = document.getElementById("downloadQueueList");
+      if (!cachedQueue.length) { panel.style.display = "none"; return; }
+      panel.style.display = "block";
+      box.innerHTML = cachedQueue.map(item => {
+        const enc = encodeURIComponent(item.filename);
+        return `
+          <div class="task" style="align-items:center;">
+            <div class="task-body">
+              <div class="task-top"><span class="task-title">${escapeHtml(item.filename)}</span></div>
+              <div class="task-meta"><span>${queueStatusText(item)}</span></div>
+            </div>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+              ${item.status === "paused"
+                ? `<button class="btn-secondary btn-sm" onclick="queueAction('resume','${enc}')">繼續</button>`
+                : item.status === "waiting"
+                ? `<button class="btn-secondary btn-sm" onclick="queueAction('pause','${enc}')">暫停</button>` : ""}
+              <button class="btn-danger btn-sm" onclick="queueAction('remove','${enc}')">移除</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    async function queueAction(action, enc) {
+      const res = await apiFetch(`/api/download-queue/${action}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: decodeURIComponent(enc) }),
+      });
+      if (res.ok) { cachedQueue = await res.json(); renderDownloadQueue(); }
+    }
+
+    async function clearDoneQueue() {
+      const res = await apiFetch("/api/download-queue/clear-done", { method: "POST" });
+      if (res.ok) { cachedQueue = await res.json(); renderDownloadQueue(); }
+    }
+
+    async function addSelectedToQueue() {
+      if (!selectedCloudFiles.size) return alert("先勾選要下載的檔案（或按全選未下載）");
+      const res = await apiFetch("/api/download-queue", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filenames: [...selectedCloudFiles] }),
+      });
+      if (!res.ok) return alert("加入佇列失敗");
+      cachedQueue = await res.json();
+      selectedCloudFiles.clear();
+      document.getElementById("cloudSelectedCount").textContent = "";
+      renderFilesList(); renderDownloadQueue();
+      processDownloadQueue();
+    }
+
+    async function processDownloadQueue() {
+      if (queueProcessing) return;
+      queueProcessing = true;
+      try {
+        while (true) {
+          await fetchDownloadQueue();
+          const next = cachedQueue.find(i => i.status === "waiting");
+          if (!next) break;
+          const enc = encodeURIComponent(next.filename);
+          const linkRes = await apiFetch(`/api/files/download-link/${enc}`);
+          const link = await linkRes.json().catch(() => ({}));
+          if (!linkRes.ok || !link.url) break;
+          const a = document.createElement("a");
+          a.href = link.url; a.download = next.filename;
+          document.body.appendChild(a); a.click(); a.remove();
+          // 等伺服器確認這個檔案全部送完（已下載標示），再接下一個
+          const done = await waitQueueItemDone(next.filename);
+          if (!done) break; // 被暫停/移除/中斷：停在這裡，佇列還在伺服器
+        }
+      } finally {
+        queueProcessing = false;
+        fetchFiles(); fetchDownloadQueue();
+      }
+    }
+
+    function waitQueueItemDone(filename) {
+      return new Promise(resolve => {
+        let ticks = 0;
+        const timer = setInterval(async () => {
+          ticks++;
+          await fetchFiles(); await fetchDownloadQueue();
+          const item = cachedQueue.find(i => i.filename === filename);
+          const file = cachedFiles.find(f => f.name === filename);
+          if ((item && item.status === "done") ||
+              (file && file.download_status === "downloaded")) {
+            clearInterval(timer); resolve(true);
+          } else if (!item || item.status === "paused") {
+            clearInterval(timer); resolve(false);
+          } else if (ticks > 1800) { // 最多等 1 小時，逾時停下不消失
+            clearInterval(timer); resolve(false);
+          }
+        }, 2000);
+      });
     }
 
     async function fetchFiles() {
@@ -1133,6 +1326,7 @@
         const kf = document.getElementById("kpiFiles"); if (kf) kf.textContent = data.length;
         const ku = document.getElementById("kpiUsage"); if (ku) ku.textContent = formatBytes(totalSize);
         renderFilesList();
+        fetchDownloadQueue();
       } catch (e) {}
     }
 
